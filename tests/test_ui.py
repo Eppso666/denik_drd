@@ -1058,3 +1058,13 @@ def test_sirka_jako_telefon(make_app):
     app.open_character(c["id"])
     hp = [x for x in walk(page.views) if getattr(x, "value", None) == "vyřazení při 1"]
     assert hp, "doplněk životů má být pod ukazatelem"
+
+
+def test_jidlo_na_den():
+    from app.rules import drd_vybava
+    from app.ui import catalog
+    food = {n: (mn, p) for n, mn, p, _note, _g in drd_vybava.GEAR}
+    assert "Jídlo na týden – skromné" not in food
+    assert food["Jídlo na den – skromné"] == (21, "3 st 3 md") and catalog.price_md("3 st 3 md") == 33
+    assert food["Jídlo na den – dobré"] == (29, "7 st 9 md")
+    assert round(230 / 7) == 33 and round(550 / 7) == 79  # týdenní cena z PPZ s. 101 ÷ 7

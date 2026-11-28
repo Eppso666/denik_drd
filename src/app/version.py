@@ -1,9 +1,13 @@
 """Číslo verze a novinky, které se po aktualizaci ukážou na úvodní obrazovce."""
 from __future__ import annotations
 
-VERSION = "0.19.1"
+VERSION = "0.19.2"
 
 CHANGES: dict[str, list[str]] = {
+    "0.19.2": [
+        "Katalog DrD, Jídlo a služby: jídlo na den místo na týden (skromné 3 st 3 md / 21 mn, "
+        "dobré 7 st 9 md / 29 mn – přepočteno z týdenních cen PPZ s. 101).",
+    ],
     "0.19.1": [
         "Na PC a ve webu na PC má aplikace poměr stran telefonu (9 : 20) a přizpůsobí se výšce okna.",
         "Opravy rozložení na telefonu: nadpis Životy se nezalamuje (vyřazení je pod ukazatelem), "

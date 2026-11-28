@@ -136,8 +136,9 @@ GEAR = [
     ("Deka, houně", 40, "1–8 zl", "20–60 mn", G_GEAR),
     ("Šípy / šipky (10 ks)", 20, "1 st", "stříbrné 1 zl za 10 ks", G_GEAR),
     ("Toulec", 10, "5 st", "na 10–20 šípů; cena orientační", G_GEAR),
-    ("Jídlo na týden – skromné", 150, "2 zl 3 st", "sušené až pětina váhy", G_FOOD),
-    ("Jídlo na týden – dobré", 200, "5 zl 5 st", "sušené až pětina váhy", G_FOOD),
+    # Ceník uvádí jídlo na týden; přepočteno na 1 den (÷ 7, zaokrouhleno na měďáky a celé mn).
+    ("Jídlo na den – skromné", 21, "3 st 3 md", "týden 2 zl 3 st / 150 mn; sušené až pětina váhy", G_FOOD),
+    ("Jídlo na den – dobré", 29, "7 st 9 md", "týden 5 zl 5 st / 200 mn; sušené až pětina váhy", G_FOOD),
     ("Víno (1 čtvrtka)", 20, "4 st", "", G_FOOD),
     ("Pivo (soudek, 5 čtvrtek)", 120, "5 st 5 md", "", G_FOOD),
     ("Medovina (0,3 čtvrtky)", 6, "3 st", "", G_FOOD),
