@@ -514,7 +514,7 @@ def postup(app):
                 w["rolled"] = (f"{'pevně 3' if fixed else f'k6 = {kk}'} {fmt(dh.bonus(c['attrs'][2]))} ODO – +{gain}")
                 app.refresh()
             return h
-        rows.append(ft.Row([k.button("Hodit 1k6 + ODO na životy", roll_hp_dh(False), primary=False, expand=1,
+        rows.append(ft.Row([k.button("Hodit 1k6 + ODO", roll_hp_dh(False), primary=False, expand=1,
                                      icon=ft.Icons.CASINO_OUTLINED),
                             k.button("Průměr 3 + ODO", roll_hp_dh(True), primary=False, expand=1)], spacing=8))
         if w.get("rolled"):

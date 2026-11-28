@@ -1040,3 +1040,21 @@ def test_faze4_pj_ztrata_urovne_a_pomucky(make_app):
     drain(page)
     texts = " ".join(str(getattr(x, "value", "")) for x in walk(page.dialogs[-1]))
     assert "Přesvědčení: Neutrální · pohyblivost 9" in texts and "Infravidění" in texts
+
+
+def test_sirka_jako_telefon(make_app):
+    from app import core
+    assert core.phone_width(916) == 412 and core.phone_width(None) == 412
+    assert core.phone_width(400) == 360 and core.phone_width(2000) == 480
+    app, page = make_app()
+    page.platform = ft.PagePlatform.WINDOWS
+    page.height = 1000
+    assert not app.is_phone() and app.frame_width() == 450
+    page.platform = ft.PagePlatform.ANDROID
+    assert app.is_phone() and app.frame_width() == core.MAX_WIDTH
+    # dlouhý nadpis s více ikonami nemá ozdobné linky
+    c = model.create_character("drd", "Gjhj", "Trpaslík", "Alchymista", [10, 12, 14, 12, 12])
+    app.add_character(c)
+    app.open_character(c["id"])
+    hp = [x for x in walk(page.views) if getattr(x, "value", None) == "vyřazení při 1"]
+    assert hp, "doplněk životů má být pod ukazatelem"

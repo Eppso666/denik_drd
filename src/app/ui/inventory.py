@@ -100,12 +100,12 @@ def batoh(app):
         total = money_md(m)
         money = ft.Column([
             coins,
-            ft.Row([ft.TextButton("Rozměnit 1 zl", on_click=change("zl")),
-                    ft.TextButton("Rozměnit 1 st", on_click=change("st")),
-                    ft.TextButton("Sloučit drobné", on_click=change("sloucit"))], wrap=True, spacing=0),
-            k.muted(f"1 zl = 10 st = 100 md · celkem {total / 100:.2f} zl".replace(".", ",")
-                    + (f" ({fmt_md(total)})" if total % 100 else ""), size=12),
-        ], spacing=2)
+            ft.Row([k.pill("1 zl → 10 st", False, change("zl"), expand=1),
+                    k.pill("1 st → 10 md", False, change("st"), expand=1),
+                    k.pill("Sloučit", False, change("sloucit"), expand=1)], spacing=6),
+            k.muted(f"Rozměnit / sloučit mince · 1 zl = 10 st = 100 md · celkem {total / 100:.2f} zl"
+                    .replace(".", ",") + (f" ({fmt_md(total)})" if total % 100 else ""), size=12),
+        ], spacing=8)
 
     flt = app.ui.get("bag_filter", "Vše")
     allowed = FILTERS.get(flt)

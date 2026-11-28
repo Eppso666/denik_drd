@@ -27,6 +27,10 @@ def available_fonts() -> dict[str, str]:
 
 async def main(page: ft.Page) -> None:
     page.title = "Deník dobrodruha"
+    if not page.web and str(page.platform).lower().split(".")[-1] in ("windows", "macos", "linux"):
+        # okno na PC v poměru stran telefonu (Realme 7, 9 : 20)
+        page.window.width, page.window.height = 412, 916
+        page.window.min_width = 360
     fonts = available_fonts()
     if fonts:
         page.fonts = fonts

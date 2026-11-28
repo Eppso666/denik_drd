@@ -1,9 +1,14 @@
 """Číslo verze a novinky, které se po aktualizaci ukážou na úvodní obrazovce."""
 from __future__ import annotations
 
-VERSION = "0.19.0"
+VERSION = "0.19.1"
 
 CHANGES: dict[str, list[str]] = {
+    "0.19.1": [
+        "Na PC a ve webu na PC má aplikace poměr stran telefonu (9 : 20) a přizpůsobí se výšce okna.",
+        "Opravy rozložení na telefonu: nadpis Životy se nezalamuje (vyřazení je pod ukazatelem), "
+        "celé popisky tlačítek (Odpočinek, Z bestiáře), záložky v Kostkách, nadpis s ikonami, směna mincí.",
+    ],
     "0.19.0": [
         "Karta postavy DrD: zvláštní schopnost rasy (hobit čich, trpaslík infravidění, kroll ultrasluch) "
         "a přesvědčení.",

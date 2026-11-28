@@ -582,7 +582,7 @@ def pj_souboj(app):
                                         "Jedna iniciativa pro hráče i nestvůry.", size=14)], spacing=6), glow=True),
             ft.Row([k.button("Začít boj", lambda e: (start_combat(app, camp), app.refresh()), icon=ft.Icons.SPORTS_MARTIAL_ARTS,
                              expand=1),
-                    k.button("Nestvůra z bestiáře", lambda e: app.go("pj_bestiar"), primary=False, icon=ft.Icons.PETS_OUTLINED,
+                    k.button("Z bestiáře", lambda e: app.go("pj_bestiar"), primary=False, icon=ft.Icons.PETS_OUTLINED,
                              expand=1)], spacing=8),
             k.muted("Zásah hráče se mu hned odečte v jeho Deníku. Za poražené nestvůry nabídne aplikace zkušenosti.",
                     size=12),
@@ -622,7 +622,7 @@ def pj_souboj(app):
     if cur:
         controls.append(_act(app, camp, cur))
     controls += [
-        ft.Row([k.button("Nestvůra z bestiáře", lambda e: app.go("pj_bestiar"), primary=False, icon=ft.Icons.PETS_OUTLINED,
+        ft.Row([k.button("Z bestiáře", lambda e: app.go("pj_bestiar"), primary=False, icon=ft.Icons.PETS_OUTLINED,
                          expand=1, height=44),
                 k.button("Ukončit boj", lambda e: end_combat(app, camp), primary=False, icon=ft.Icons.CLOSE, expand=1,
                          height=44)], spacing=8),

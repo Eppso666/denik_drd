@@ -135,7 +135,8 @@ class Kit:
     # --- tlačítka -----------------------------------------------------------
     def button(self, label: str, on_click, primary: bool = True, expand=None, height: int = 48, icon=None,
                disabled: bool = False) -> ft.Control:
-        size = 14 if expand else 15
+        # Tlačítka vedle sebe (expand) mají málo místa: menší písmo a užší okraje, ať se popisek nezkrátí.
+        size = 13 if expand else 15
         fg = self.l.on_accent if primary else self.l.ink
         parts: list[ft.Control] = []
         if icon is not None:
@@ -150,28 +151,32 @@ class Kit:
         return ft.Container(
             content=ft.Row(parts, spacing=8, alignment=ft.MainAxisAlignment.CENTER, tight=True,
                            vertical_alignment=ft.CrossAxisAlignment.CENTER),
-            height=height, expand=expand, padding=ft.Padding.symmetric(horizontal=14),
+            height=height, expand=expand, padding=ft.Padding.symmetric(horizontal=6 if expand else 14),
             border_radius=ft.BorderRadius.all(self.l.radius), alignment=ft.Alignment.CENTER,
             on_click=None if disabled else on_click, ink=not disabled, opacity=0.45 if disabled else 1.0,
             disabled=disabled, data="primary" if primary else "secondary", **deco,
         )
 
-    def pill(self, label: str, selected: bool, on_click, expand=None) -> ft.Container:
+    def pill(self, label: str, selected: bool, on_click, expand=None, size: float | None = None) -> ft.Container:
         return ft.Container(
-            content=ft.Text(label, size=13 if expand else 14, weight=ft.FontWeight.BOLD, no_wrap=True,
+            content=ft.Text(label, size=size or (13 if expand else 14), weight=ft.FontWeight.BOLD, no_wrap=True,
                             color=self.l.on_accent if selected else self.l.ink, text_align=ft.TextAlign.CENTER),
             gradient=self.grad(self.l.accent2, self.l.accent) if selected else None,
             bgcolor=None if selected else self.l.card,
             border=ft.Border.all(1, self.l.orn if selected else self.l.border),
             shadow=self.glow(10) if selected else None,
             border_radius=ft.BorderRadius.all(self.l.radius),
-            padding=ft.Padding.symmetric(horizontal=6 if expand else 14, vertical=10), on_click=on_click, ink=True,
+            padding=ft.Padding.symmetric(horizontal=(2 if size and size < 13 else 6) if expand else 14, vertical=10),
+            on_click=on_click, ink=True,
             alignment=ft.Alignment.CENTER if expand else None, expand=expand,
         )
 
     def pills(self, options: list[str], selected: str, on_pick: Callable[[str], None], wrap: bool = True,
               equal: bool = False) -> ft.Control:
-        items = [self.pill(o, o == selected, lambda e, o=o: on_pick(o), expand=1 if equal else None) for o in options]
+        # pět a víc stejně širokých záložek se na telefon vejde jen s menším písmem
+        size = 12 if equal and len(options) >= 5 else None
+        items = [self.pill(o, o == selected, lambda e, o=o: on_pick(o), expand=1 if equal else None, size=size)
+                 for o in options]
         return ft.Row(items, wrap=wrap and not equal, spacing=6, run_spacing=6)
 
     def search(self, value: str, on_search: Callable[[str], None], hint: str = "Hledat…") -> ft.Control:
@@ -256,12 +261,14 @@ class Kit:
         head: list[ft.Control] = []
         if icon is not None:
             head.append(ft.Icon(icon, size=20, color=color))
-        head += [self.text(label, size=17, weight=ft.FontWeight.BOLD, head=True, expand=True),
-                 self.text(f"{value} / {maximum}{extra}", size=17, weight=ft.FontWeight.BOLD, head=True)]
-        return ft.Column([
-            ft.Row(head, spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER),
-            self.bar(float(value), float(maximum), color, dark),
-        ], spacing=6)
+        head += [ft.Text(label, size=17, weight=ft.FontWeight.BOLD, font_family=self.hf, color=self.l.ink,
+                         no_wrap=True, expand=True),
+                 self.text(f"{value} / {maximum}", size=17, weight=ft.FontWeight.BOLD, head=True)]
+        rows: list[ft.Control] = [ft.Row(head, spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                                  self.bar(float(value), float(maximum), color, dark)]
+        if extra:  # doplněk (vyřazení, hranice smrti) pod ukazatelem, ať se nadpis nezalomí
+            rows.append(self.muted(extra.strip(" ·"), size=12, align=ft.TextAlign.RIGHT))
+        return ft.Column(rows, spacing=6, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)
 
     # --- prvky Stolu PJ a propojení (grafický návrh 22. 11.) -------------------
     def avatar(self, initials: str, size: int = 44) -> ft.Control:

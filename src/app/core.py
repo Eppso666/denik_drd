@@ -24,6 +24,17 @@ class Screen:
 
 # obrazovka -> rodič (None = kořen se spodní navigací)
 MAX_WIDTH = 640  # maximální šířka obsahu v px (vzhled jako na telefonu i na PC)
+# Na PC a ve webu na PC drží aplikace poměr stran telefonu (Realme 7: 1080 × 2400 = 9 : 20),
+# aby rozložení vypadalo stejně jako v mobilu.
+PHONE_RATIO = 1080 / 2400
+PHONE_MIN_W, PHONE_MAX_W, PHONE_DEFAULT_W = 360, 480, 412
+
+
+def phone_width(height: float | None) -> int:
+    """Šířka „telefonu“ pro danou výšku okna."""
+    if not height:
+        return PHONE_DEFAULT_W
+    return int(max(PHONE_MIN_W, min(PHONE_MAX_W, round(height * PHONE_RATIO))))
 
 PARENTS: dict[str, str | None] = {
     "uvod": None,
@@ -85,6 +96,28 @@ class App:
         self.gm_unlocked: set[str] = set()
         self.gm_keys: dict[str, bytes] = {}  # klíče k šifrovaným datům kampaní – jen v paměti
         self.pj_content: dict = {}
+        self._frame_w = self.frame_width()
+        try:
+            page.on_resize = self._on_resize
+        except Exception:  # noqa: BLE001 – testovací stránka
+            pass
+
+    # --- velikost okna -------------------------------------------------------
+    def is_phone(self) -> bool:
+        """Běží v telefonu (aplikace nebo web v mobilním prohlížeči)."""
+        plat = str(getattr(self.page, "platform", "") or "").lower()
+        return "android" in plat or "ios" in plat
+
+    def frame_width(self) -> int:
+        if self.is_phone():
+            return MAX_WIDTH
+        return phone_width(getattr(self.page, "height", None))
+
+    def _on_resize(self, e=None) -> None:
+        w = self.frame_width()
+        if w != self._frame_w:
+            self._frame_w = w
+            self.render()
 
     # --- stav ----------------------------------------------------------------
     @property
@@ -388,8 +421,9 @@ class App:
                                     on_click=lambda e: self.back())
         header = self._header(look, sc, leading)
         nav = self._nav(look, PJ_NAV if pj_root else NAV) if (is_char_root or pj_root) else None
-        # Na širokém displeji (PC) drží aplikace šířku telefonu/tabletu a je vycentrovaná;
-        # na telefonu je MAX_WIDTH větší než displej, takže se nic nemění.
+        # Na PC drží aplikace šířku telefonu v poměru 9 : 20 k výšce okna a je vycentrovaná;
+        # v telefonu je MAX_WIDTH větší než displej, takže se nic nemění.
+        self._frame_w = self.frame_width()
         body = [header, ft.Container(ft.Column(sc.controls, spacing=0, expand=True), expand=True)]
         frame = ft.Pagelet(
             content=ft.Container(ft.Column(body, spacing=0, expand=True), expand=True,
@@ -397,7 +431,7 @@ class App:
                                                             colors=[look.bg2, look.bg])),
             bottom_appbar=ft.BottomAppBar(content=nav, padding=ft.Padding.all(0), height=78, bgcolor=look.bg,
                                           elevation=0) if nav is not None else None,
-            floating_action_button=sc.fab, bgcolor=look.bg, expand=True, max_width=MAX_WIDTH,
+            floating_action_button=sc.fab, bgcolor=look.bg, expand=True, max_width=self._frame_w,
         )
         view = ft.View(
             route="/" + self.screen, controls=[frame], bgcolor="#07060a",
@@ -417,9 +451,14 @@ class App:
         """Horní lišta podle návrhu: přechod, kovová linka, nadpis s ornamenty a kosočtverec uprostřed."""
         k = self.kit
         orn = lambda: ft.Container(width=18, height=1, bgcolor=look.frame)  # noqa: E731
-        title = ft.Row([orn(), k.text(sc.title, size=20, weight=ft.FontWeight.BOLD, head=True, max_lines=1),
-                        orn()], spacing=10, alignment=ft.MainAxisAlignment.CENTER, tight=True)
         actions = list(sc.actions or [])
+        # Dlouhý nadpis nebo víc ikon vpravo: bez ozdobných linek a menším písmem, ať nic nepřekrývá.
+        crowded = len(actions) > 1 or len(sc.title) > 13
+        size = 20 if len(sc.title) <= 13 else (18 if len(sc.title) <= 17 else 16)
+        text = ft.Text(sc.title, size=size, weight=ft.FontWeight.BOLD, font_family=k.hf, color=look.ink,
+                       max_lines=1, overflow=ft.TextOverflow.ELLIPSIS, text_align=ft.TextAlign.CENTER)
+        title = text if crowded else ft.Row([orn(), text, orn()], spacing=10,
+                                             alignment=ft.MainAxisAlignment.CENTER, tight=True)
         left = leading or ft.Container(width=40)
         while len(actions) < 1:
             actions.append(ft.Container(width=40))
