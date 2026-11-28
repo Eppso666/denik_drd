@@ -1,9 +1,17 @@
 """Číslo verze a novinky, které se po aktualizaci ukážou na úvodní obrazovce."""
 from __future__ import annotations
 
-VERSION = "0.21.0"
+VERSION = "0.22.0"
 
 CHANGES: dict[str, list[str]] = {
+    "0.22.0": [
+        "Stůl PJ → Nástroje → Povolání (DrD): podklady PJ z příruček s výpočty a skrytými hody.",
+        "Válečník: odhad soupeře (čas, kolikátý boj, výcvik, pozorování od 6. úrovně, šermíř) se skrytým hodem.",
+        "Hraničář: zápalnost látek, telepatie; druid – poznání zvířat a kontakt s hvozdem; chodcův meč.",
+        "Alchymista: magenergie surovin, destilace, elementální hůl, předávkování a návyk lektvarů, jed v čase, bomby.",
+        "Kouzelník a magie: objevení přítele, působení kouzel, kouzlo s neurčitou magenergií, iniciativa při kouzlení, "
+        "svitky. Zloděj: lupičův klíč, odhad ceny šperku, úroveň měst.",
+    ],
     "0.21.0": [
         "Souboj PJ (DrD): iniciativa každý zvlášť nebo po stranách, stejné nestvůry hází jednou, shoda podle "
         "obratnosti a dalších vlastností, vícenásobné útoky +6 k iniciativě za každý útok navíc.",

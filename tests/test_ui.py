@@ -1194,3 +1194,58 @@ def test_faze3_souboj_pj(make_app):
     pj.combat_rules(app)
     texts = " ".join(str(getattr(x, "value", "")) for x in walk(page.dialogs[-1]))
     assert "PPP PJ s. 130" in texts and "+6 za každý útok" in texts
+
+
+def test_faze5_povolani(make_app):
+    from app.rules import drd_povolani as pv
+    from app.ui import start as st
+    # příklady z příruček
+    assert pv.estimate_chance(5, 0, 1, untrained=True) == 10   # Ulaj, 1 kolo, nepřirozený výcvik (PPZ PJ 102)
+    assert pv.estimate_chance(5, 0, 1) == 20                   # ÚČ psa
+    assert pv.estimate_chance(5, 0, 3, untrained=True) == 15   # skřet potřetí
+    assert pv.estimate_chance(5, 1, 3, untrained=True) == 20   # po dalších dvou kolech
+    assert pv.estimate_chance(8, 0, 1, direct=True) == 28 and pv.estimate_chance(8, 0, 1, direct=False) == 23
+    assert pv.estimate_result(12, 15) == ("přesně", 0) and pv.estimate_result(50, 20) == ("níž", 30)
+    assert pv.estimate_result(41, 20)[0] == "výš" and pv.estimate_result(5, 0)[0] == "neví"
+    assert pv.animal_chance(9, 0, 0) == 46 and pv.animal_chance(9, 0, 3) == 55  # druid Chrastavec (PPP PJ 114)
+    assert pv.contact_after(100, 3, ["zbroj"]) == 91 and pv.contact_after(50, 5, [], in_forest=True) == 55
+    assert pv.distil_chance(87, "laboratoř") == 92 and pv.distil_chance(95, "vlastní laboratoř") == 99
+    assert pv.distil_chance(90, mags=600) == 80 and pv.distil_chance(90, mags=1000) == 40
+    assert pv.staff_damage_chance(500, 1) == 51
+    assert pv.bomb_estimate_chance(74, 12, days_before=4) == 66  # pyrofor Grom (PPP PJ 117)
+    assert pv.overdose_danger(3) is None and pv.overdose_danger(4) == 5 and pv.overdose_danger(6) == 9
+    assert [d for _u, d in pv.poison_schedule(14, 6, 18)] == [3, 2, 2, 3, 2, 2] and sum(
+        d for _u, d in pv.poison_schedule(14, 6)) == 14
+    assert pv.indefinite_spell(9, 28, 5) == (False, 3)         # Nefel, Montyho čardáš (PPZ PJ 106)
+    assert pv.indefinite_spell(30, 28, 1) == (False, 0) and pv.indefinite_spell(5, 50, 5) == (True, 5)
+    assert pv.casting_ini_bonus("Kouzelník", 11) == 3 and pv.casting_ini_bonus("Hraničář", 13, "Druid") == 3
+    assert pv.scroll_danger(False) == 6 and pv.scroll_danger(True) == 1
+    assert pv.lock_key_penalty(9) == -30 and pv.lock_key_penalty(4) == 0
+    assert pv.treasure_estimate(57, 32, 15) == ("níž", 3, 20)  # lupič Trn (PPP PJ 120)
+    assert pv.treasure_estimate(57, 33, 15)[0] == "výš" and pv.treasure_estimate(57, 10, 15)[0] == "přesně"
+    # obrazovka
+    app, page = make_app()
+    app.go("doupe")
+    st.new_campaign_dialog(app)
+    d = page.dialogs[-1]
+    f = [x for x in walk(d) if isinstance(x, ft.TextField)]
+    f[0].value, f[1].value, f[2].value = "Povolání", "drak1234", "drak1234"
+    d.actions[-1].on_click(Ev(d.actions[-1]))
+    drain(page)
+    app.go("pj_nastroje")
+    tile = next(x for x in walk(page.views) if getattr(x, "on_click", None)
+                and any(str(getattr(y, "value", "")) == "Povolání" for y in walk(x)))
+    tile.on_click(Ev(tile))
+    drain(page)
+    assert app.screen == "pj_povolani"
+    for tab in ("Válečník", "Hraničář", "Alchymista", "Kouzelník", "Magie", "Zloděj"):
+        app.go("pj_povolani", pv_tab=tab)
+        assert len(list(walk(page.views))) > 20
+    app.go("pj_povolani", pv_tab="Válečník", pv_lvl=5, pv_untr=True)
+    btn = next(x for x in walk(page.views) if getattr(x, "on_click", None)
+               and any("šance 10 %" in str(getattr(y, "value", "")) for y in walk(x)))
+    btn.on_click(Ev(btn))
+    drain(page)
+    assert app.ui["pv_est"]["text"].startswith("Padlo")
+    app.back()
+    assert app.screen == "pj_nastroje"

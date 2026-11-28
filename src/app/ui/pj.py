@@ -1243,6 +1243,9 @@ def pj_nastroje(app):
              ("CASTLE_OUTLINED", "Panství a armády", "daně, hrady, bitvy", "FÁZE 9", None),
              ("DOOR_FRONT_DOOR_OUTLINED", "Postřeh a dveře", "nápadnost, zvuky, dveře, náskok", "PŘÍRUČKA PJ",
               lambda e: perception_help(app, camp))]
+    if camp["system"] == "drd":
+        tiles.append(("SCHOOL_OUTLINED", "Povolání", "odhad soupeře, lektvary, svitky, šperky", "PŘÍRUČKA PJ",
+                      lambda e: app.go("pj_povolani")))
     grid = [ft.Row([tile(getattr(ft.Icons, a[0]), *a[1:]) for a in tiles[i:i + 2]], spacing=8)
             for i in range(0, len(tiles), 2)]
     pool = camp.get("xp_pool") or []
