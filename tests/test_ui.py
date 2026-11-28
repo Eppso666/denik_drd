@@ -1249,3 +1249,50 @@ def test_faze5_povolani(make_app):
     assert app.ui["pv_est"]["text"].startswith("Padlo")
     app.back()
     assert app.screen == "pj_nastroje"
+
+
+def test_faze7_experti(make_app):
+    from app.rules import drd_experti as ex
+    from app.ui import start as st
+    assert ex.expert_estimate(16, "prohlížení", 0) == 16 and ex.expert_estimate(16, "přímý boj", 4) == 71
+    assert ex.expert_estimate(20, "přímý boj", 0, params=3) == 32
+    assert ex.expert_estimate(16, "přímý boj", 0, fencer=True) == 46
+    assert ex.expert_estimate(21, "přímý boj", 0, fencer=True, untrained=True) == 41
+    assert ex.expert_estimate(22, "přímý boj", 0, fencer=True, untrained=True) == 52
+    assert ex.expert_estimate(24, "přímý boj", 0, humanoid=False, dumb_big=True, untrained=True) == 47
+    assert ex.druid_move_bonus(12) == 1 and ex.druid_move_bonus(18) == 2 and ex.druid_move_bonus(25) == 3
+    assert ex.druid_move_bonus(8) == 0
+    assert ex.forest_cast("Temnota", "III") is None and ex.forest_cast("Láska lesa", "V") == 99
+    assert ex.forest_cast("Láska lesa", "IV", via_druid=True, druid_level=20) == 40
+    assert ex.forest_block("Orientace", "V", 16) == 104 and ex.forest_block("Láska lesa", "III", 30) == 100
+    assert ex.forest_hate_danger(1) == 7 and ex.wither_danger(250) == 9
+    assert ex.fire_start("dřevo", "puma") == 75 and ex.fire_start("dřevo", "puma", ordinary_bomb=True) == 18
+    assert ex.fire_start("kámen", "zia", zia_stage=3) == 60 and ex.fire_spread("dřevo", 3) == 70
+    assert ex.staff_crack_chance(16, 16) == 0 and ex.staff_crack_chance(16, 20) == 10 and ex.staff_crack_chance(16, 40) == 20
+    assert ex.new_spell_mags(6.5, 32, 48) == (3.25, 5.85)  # příklad z PPE PJ s. 126: 4–9 životů, rozdíl 16
+    assert ex.recognize_chance(9) == 46 and ex.recognize_chance(9, spell_known=False) == 23
+    assert ex.recognize_chance(20, only_watched=True) == 24
+    assert ex.city_fix(-500) == 0 and ex.city_fix(-150) == -1 and ex.city_fix(250) == 1 and ex.city_fix(400) == 2
+    assert ex.convert(1, "mag", "zl") == 8 and ex.convert(1, "zl", "mag") == 0.125 and ex.convert(3, "čet", "zl") == 6
+    assert dict(ex.CHRYSOPRASE)["Nenápadnost"] == 5
+    app, page = make_app()
+    app.go("doupe")
+    st.new_campaign_dialog(app)
+    d = page.dialogs[-1]
+    f = [x for x in walk(d) if isinstance(x, ft.TextField)]
+    f[0].value, f[1].value, f[2].value = "Experti", "drak1234", "drak1234"
+    d.actions[-1].on_click(Ev(d.actions[-1]))
+    drain(page)
+    app.go("pj_nastroje")
+    tile = next(x for x in walk(page.views) if getattr(x, "on_click", None)
+                and any(str(getattr(y, "value", "")) == "Experti" for y in walk(x)))
+    tile.on_click(Ev(tile))
+    drain(page)
+    assert app.screen == "pj_experti"
+    from app.ui import pj_experti
+    for tab in pj_experti.TABS:
+        app.go("pj_experti", ex_tab=tab)
+        assert len(list(walk(page.views))) > 15
+    app.go("pj_experti", ex_tab="Převody", ex_cfrom="mag", ex_cval=10)
+    texts = " ".join(str(getattr(x, "value", "")) for x in walk(page.views))
+    assert "80" in texts and "PPE PJ s. 130" in texts

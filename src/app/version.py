@@ -1,9 +1,18 @@
 """Číslo verze a novinky, které se po aktualizaci ukážou na úvodní obrazovce."""
 from __future__ import annotations
 
-VERSION = "0.22.0"
+VERSION = "0.23.0"
 
 CHANGES: dict[str, list[str]] = {
+    "0.23.0": [
+        "Stůl PJ → Nástroje → Experti (DrD, Pravidla pro experty – příručka PJ): vývoj postav po 16. úrovni, odhad "
+        "soupeře s prohlížením a postihy za více údajů, šermíř a bojovník proti velkým nestvůrám.",
+        "Druid: bonus k pohybu v lese, hvozd – stupně probuzenosti, samovolné sesílání a blokování kouzel, nenávist "
+        "lesa, vadnutí, probouzecí magenergie. Chodec: meze chodcova meče, okruh slyšitelnosti.",
+        "Alchymista: tabulka požáru s hodem, chryzopras, jedy a séra, theurg. Kouzelník: čarodějova hůl, vymýšlení "
+        "kouzel (tabulka rozdílu), rozpoznávání kouzel. Sicco: úroveň měst a oprava podle spokojenosti.",
+        "Tabulka převodů (mag, život, zl, čet) jako kalkulačka.",
+    ],
     "0.22.0": [
         "Stůl PJ → Nástroje → Povolání (DrD): podklady PJ z příruček s výpočty a skrytými hody.",
         "Válečník: odhad soupeře (čas, kolikátý boj, výcvik, pozorování od 6. úrovně, šermíř) se skrytým hodem.",

@@ -1246,6 +1246,8 @@ def pj_nastroje(app):
     if camp["system"] == "drd":
         tiles.append(("SCHOOL_OUTLINED", "Povolání", "odhad soupeře, lektvary, svitky, šperky", "PŘÍRUČKA PJ",
                       lambda e: app.go("pj_povolani")))
+        tiles.append(("WORKSPACE_PREMIUM_OUTLINED", "Experti", "16.+ úroveň, hvozd, požár, převody", "PŘÍRUČKA PJ",
+                      lambda e: app.go("pj_experti")))
     grid = [ft.Row([tile(getattr(ft.Icons, a[0]), *a[1:]) for a in tiles[i:i + 2]], spacing=8)
             for i in range(0, len(tiles), 2)]
     pool = camp.get("xp_pool") or []
