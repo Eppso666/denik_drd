@@ -1,9 +1,17 @@
 """Číslo verze a novinky, které se po aktualizaci ukážou na úvodní obrazovce."""
 from __future__ import annotations
 
-VERSION = "0.23.0"
+VERSION = "0.24.0"
 
 CHANGES: dict[str, list[str]] = {
+    "0.24.0": [
+        "Nástroje PJ: Čas a směny – herní hodiny (kolo, směna, hodina, den) a běžící kouzla a lektvary, "
+        "které aplikace sama ukončí.",
+        "Pasti: generátor pasti (12 druhů, nebezpečnost podle obtížnosti) a skrytý hod na past za každého hráče.",
+        "Poklady: generátor obyčejného pokladu (mince, šperky, drahokamy z tabulek, prokletí kouzelného předmětu) "
+        "a předání do batohu hráče i s penězi.",
+        "Zkušenosti s vodítkem z příručky; PJ může hráči upravit i vlastnosti (kletba, lektvar, odměna).",
+    ],
     "0.23.0": [
         "Stůl PJ → Nástroje → Experti (DrD, Pravidla pro experty – příručka PJ): vývoj postav po 16. úrovni, odhad "
         "soupeře s prohlížením a postihy za více údajů, šermíř a bojovník proti velkým nestvůrám.",

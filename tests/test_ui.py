@@ -1296,3 +1296,85 @@ def test_faze7_experti(make_app):
     app.go("pj_experti", ex_tab="Převody", ex_cfrom="mag", ex_cval=10)
     texts = " ".join(str(getattr(x, "value", "")) for x in walk(page.views))
     assert "80" in texts and "PPE PJ s. 130" in texts
+
+
+def test_faze8_nastroje_pj(make_app):
+    import random
+    from app import sync
+    from app.rules import drd_nastroje as nt
+    from app.ui import pj
+    from app.ui import start as st
+    assert nt.xp_skill(10, 3) == 30 and nt.xp_skill(10, lucky_fail=True) == 20 and nt.xp_skill(10, big_step=True) == 50
+    assert nt.xp_monster(40, 3) == 120 and nt.xp_split(1000, 3) == (333, 1)
+    assert nt.fmt_time(8 * 60) == "1. den, 08:00" and nt.fmt_time(1440 + 90) == "2. den, 01:30"
+    assert nt.fmt_left(0.5) == "3 kol" and nt.fmt_left(25) == "2 směn 5 min"
+    rng = random.Random(4)
+    t = nt.trap_generate(rng, "těžká")
+    assert 10 <= t["danger"] <= 12 and t["attr"] in nt.ATTRS
+    k10, total, ok = nt.trap_roll(16, 5, random.Random(1))
+    assert total == k10 + 2 and ok == (total >= 5)
+    tr = nt.treasure_generate(500, random.Random(2), magic=True)
+    assert 450 <= nt.treasure_total(tr) <= 505 and "cursed" in tr["magic"]
+    assert dict(((s, c), v) for s, c, v in nt.GEMS)[("diamant", "šedý")] == 33
+    # úprava vlastností a peněz od PJ
+    c = model.create_character("drd", "Ulaj", "Trpaslík", "Válečník", [16, 12, 15, 10, 10])
+    out = sync.apply_adjustment(c, {"attrs": [1, 0, -2, 0, 0], "money": {"zl": 12, "st": 3}, "reason": "kletba"})
+    assert c["attrs"] == [17, 12, 13, 10, 10] and c["money"]["zl"] == 85 + 12 and c["money"]["st"] == 3
+    assert "Síl 16 → 17" in out and "Peníze +12 zl +3 st" in out
+    # obrazovky
+    app, page = make_app()
+    app.go("doupe")
+    st.new_campaign_dialog(app)
+    d = page.dialogs[-1]
+    f = [x for x in walk(d) if isinstance(x, ft.TextField)]
+    f[0].value, f[1].value, f[2].value = "Nástroje", "drak1234", "drak1234"
+    d.actions[-1].on_click(Ev(d.actions[-1]))
+    drain(page)
+    camp = app.camp
+    camp["members"] = [{"user_id": "u1", "role": "player", "snapshot": {"name": "Ulaj"}}]
+    camp["sheets"] = {"u1": {"name": "Ulaj", "attrs": [16, 12, 15, 10, 10], "hp": 20, "hp_max": 20}}
+    for name, screen in (("Čas a směny", "pj_cas"), ("Pasti", "pj_pasti"), ("Poklady", "pj_poklady")):
+        app.go("pj_nastroje")
+        tile = next(x for x in walk(page.views) if getattr(x, "on_click", None)
+                    and any(str(getattr(y, "value", "")) == name for y in walk(x)))
+        tile.on_click(Ev(tile))
+        drain(page)
+        assert app.screen == screen
+    # čas: přidat účinek a posunout
+    app.go("pj_cas")
+    camp["clock"]["effects"].append({"id": "e1", "name": "Neviditelnost", "who": "Ulaj", "end": camp["clock"]["min"] + 10})
+    btn = next(x for x in walk(page.views) if getattr(x, "on_click", None)
+               and any(str(getattr(y, "value", "")) == "+1 hodina" for y in walk(x)))
+    btn.on_click(Ev(btn))
+    drain(page)
+    assert camp["clock"]["min"] == 8 * 60 + 60
+    # past: hod hráče
+    app.go("pj_pasti", trap={"name": "Šipka", "attr": "Obr", "effect": "1–6", "note": "", "level": "střední",
+                             "danger": 7})
+    hod = next(x for x in walk(page.views) if getattr(x, "on_click", None)
+               and any(str(getattr(y, "value", "")) == "Hodit" for y in walk(x)))
+    hod.on_click(Ev(hod))
+    drain(page)
+    assert "Ulaj" in app.ui["trap_res"] and app.ui["trap_res"]["Ulaj"].startswith("k10")
+    # poklad: vytvořit a předat
+    app.go("pj_poklady", tr_value=300)
+    gen = next(x for x in walk(page.views) if getattr(x, "on_click", None)
+               and any(str(getattr(y, "value", "")) == "Vytvořit poklad" for y in walk(x)))
+    gen.on_click(Ev(gen))
+    drain(page)
+    assert app.ui["treasure"]["coins"]["zl"] >= 0
+    give = next(x for x in walk(page.views) if getattr(x, "on_click", None)
+                and any(str(getattr(y, "value", "")) == "Předat" for y in walk(x)))
+    give.on_click(Ev(give))
+    drain(page)
+    assert app.ui["tr_sent"] == "Ulaj"
+    assert any(o.get("op") == "adjust" and "money" in o.get("payload", {}) for o in camp.get("outbox", []))
+    # úprava vlastností v dialogu hráče
+    pj.edit_player(app, camp, camp["members"][0])
+    dlg = page.dialogs[-1]
+    plus = next(x for x in walk(dlg) if getattr(x, "tooltip", None) == "SIL +1")
+    plus.on_click(Ev(plus))
+    save = dlg.actions[-1]
+    save.on_click(Ev(save))
+    drain(page)
+    assert camp["sheets"]["u1"]["attrs"][0] == 17

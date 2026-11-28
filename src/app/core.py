@@ -60,6 +60,9 @@ PARENTS: dict[str, str | None] = {
     "pj_poznamky": None,
     "pj_povolani": "pj_nastroje",
     "pj_experti": "pj_nastroje",
+    "pj_cas": "pj_nastroje",
+    "pj_pasti": "pj_nastroje",
+    "pj_poklady": "pj_nastroje",
 }
 PJ_ROOTS = ("pj_kampan", "pj_souboj", "pj_bestiar", "pj_nastroje", "pj_poznamky")
 COMMON = ("uvod", "start", "doupe", "generator")  # společné obrazovky v neutrálním vzhledu

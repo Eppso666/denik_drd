@@ -189,6 +189,24 @@ def apply_adjustment(c: dict, p: dict) -> str:
             txt = drd_pj.drain_level(c)
             if txt:
                 parts.append(txt)
+    if p.get("attrs") and c.get("attrs"):
+        names = ["Síl", "Obr", "Odl", "Int", "Chr"]
+        for i, dv in enumerate(list(p["attrs"])[:len(c["attrs"])]):
+            dv = int(dv or 0)
+            if dv:
+                old = int(c["attrs"][i])
+                c["attrs"][i] = max(1, min(30, old + dv))
+                parts.append(f"{names[i] if i < 5 else i + 1} {old} → {c['attrs'][i]}")
+    if p.get("money"):
+        m = c.setdefault("money", {"zl": 0, "st": 0, "md": 0})
+        got = []
+        for key in ("zl", "st", "md"):
+            dv = int((p["money"] or {}).get(key, 0) or 0)
+            if dv:
+                m[key] = max(0, int(m.get(key, 0)) + dv)
+                got.append(f"{dv:+d} {key}")
+        if got:
+            parts.append("Peníze " + " ".join(got))
     for it in p.get("items") or []:
         c.setdefault("items", []).append(model.item(str(it.get("name", "Předmět"))[:80], it.get("category") or "Ostatní",
                                                     qty=int(it.get("qty", 1) or 1),

@@ -413,7 +413,9 @@ def edit_player(app, camp, m) -> None:
     hp0, hpm = gm_view_hp(camp, m)
     hp0 = int(hp0 or 0)
     hpm = int(hpm or max(hp0, 1))
-    st = {"hp": hp0, "xp": 0, "items": [], "drain": 0}
+    st = {"hp": hp0, "xp": 0, "items": [], "drain": 0, "attrs": [0, 0, 0, 0, 0]}
+    attr_base = list((sh or {}).get("attrs") or s.get("attrs") or [])
+    attr_names = (drd if camp["system"] == "drd" else dh).ATTRS
     reason = k.field("Důvod (uvidí hráč)", "")
     holder = ft.Column(spacing=12, tight=True)
 
@@ -445,6 +447,28 @@ def edit_player(app, camp, m) -> None:
         if not st["drain"]:
             return f"např. dotyk vyšších nemrtvých ({drd_pj.LEVEL_DRAIN_PAGE})"
         return f"{lvl}. → {int(lvl) - st['drain']}. úroveň · {drd_pj.LEVEL_DRAIN_NOTE}"
+
+    def change_attr(i, d):
+        def h(e):
+            st["attrs"][i] += d
+            draw()
+        return h
+
+    def attr_row() -> ft.Control:
+        cells = []
+        for i, a in enumerate(attr_names[:5]):
+            dv = st["attrs"][i]
+            val = (f"{attr_base[i] + dv}" if i < len(attr_base) else f"{dv:+d}")
+            cells.append(ft.Container(ft.Column([
+                k.muted(a, size=11, weight=ft.FontWeight.BOLD),
+                ft.IconButton(ft.Icons.ADD, on_click=change_attr(i, 1), icon_size=16, icon_color=l.ink,
+                              tooltip=f"{a} +1"),
+                k.text(val, size=16, weight=ft.FontWeight.BOLD, head=True, color=l.hi if dv else l.ink),
+                ft.IconButton(ft.Icons.REMOVE, on_click=change_attr(i, -1), icon_size=16, icon_color=l.ink,
+                              tooltip=f"{a} −1"),
+            ], spacing=0, horizontal_alignment=ft.CrossAxisAlignment.CENTER, tight=True), expand=1,
+                border=ft.Border.all(1, l.hi if dv else l.border), border_radius=ft.BorderRadius.all(l.radius)))
+        return ft.Row(cells, spacing=4)
 
     def add_item(e):
         def save(v):
@@ -480,6 +504,9 @@ def edit_player(app, camp, m) -> None:
                       value_color=l.ok if st["xp"] > 0 else None),
             k.button("Předat předmět do batohu", add_item, primary=False, icon=ft.Icons.BACKPACK_OUTLINED, height=44),
             *items,
+            k.divider(),
+            k.text("Vlastnosti (kletba, lektvar, odměna)", size=15, weight=ft.FontWeight.BOLD),
+            attr_row(),
             *([k.divider(),
                k.stepper(f"−{st['drain']}" if st["drain"] else "0", change_drain(-1), change_drain(1),
                          label="Ztráta úrovně", sub=drain_sub(),
@@ -503,6 +530,8 @@ def edit_player(app, camp, m) -> None:
             payload["items"] = st["items"]
         if st["drain"]:
             payload["level_drain"] = st["drain"]
+        if any(st["attrs"]):
+            payload["attrs"] = st["attrs"]
         app.close_dialog()
         if not payload:
             return
@@ -518,6 +547,8 @@ def edit_player(app, camp, m) -> None:
             sh_.update({key: tmp[key] for key in ("level", "xp", "mana_max") if key in tmp})
         if payload.get("xp"):
             sh_["xp"] = int(sh_.get("xp") or 0) + payload["xp"]
+        if payload.get("attrs") and sh_.get("attrs"):
+            sh_["attrs"] = [max(1, int(a) + int(d)) for a, d in zip(sh_["attrs"], payload["attrs"] + [0] * 5)]
         queue(app, camp, {"op": "adjust", "uid": m["user_id"], "payload": payload})
         app.refresh()
         app.toast(f"Úprava pro {s.get('name', 'hráče')} uložena.")
@@ -1236,10 +1267,12 @@ def pj_nastroje(app):
             on_click=on_click or (lambda e, n=name: app.toast(f"{n}: připravujeme – fáze {PHASES.get(n, 8)} plánu "
                                                              "doplnění z příruček PJ.")), ink=True)
     tiles = [("STAR_OUTLINE", "Zkušenosti", "za nestvůry a úkoly, rozdělení družině", "FÁZE 8", lambda e: add_xp(app, camp)),
-             ("HOURGLASS_EMPTY", "Čas a směny", "hodiny hry, trvání kouzel", "FÁZE 8", None),
+             ("HOURGLASS_EMPTY", "Čas a směny", "hodiny hry, trvání kouzel", "PŘÍRUČKA PJ",
+              lambda e: app.go("pj_cas")),
              ("WB_SUNNY_OUTLINED", "Počasí a cesta", "podnebí, únava, bloudění", "FÁZE 6", None),
-             ("GPS_FIXED", "Pasti", "nebezpečnost a hod pro hráče", "FÁZE 8", None),
-             ("DIAMOND_OUTLINED", "Poklady", "generátor, rozdělení do batohů", "FÁZE 8", None),
+             ("GPS_FIXED", "Pasti", "nebezpečnost a hod pro hráče", "PŘÍRUČKA PJ", lambda e: app.go("pj_pasti")),
+             ("DIAMOND_OUTLINED", "Poklady", "generátor, rozdělení do batohů", "PŘÍRUČKA PJ",
+              lambda e: app.go("pj_poklady")),
              ("CASTLE_OUTLINED", "Panství a armády", "daně, hrady, bitvy", "FÁZE 9", None),
              ("DOOR_FRONT_DOOR_OUTLINED", "Postřeh a dveře", "nápadnost, zvuky, dveře, náskok", "PŘÍRUČKA PJ",
               lambda e: perception_help(app, camp))]
@@ -1325,8 +1358,11 @@ def add_xp(app, camp) -> None:
                                                "xp": int(v["xp"])})
         app.save_gm(camp)
         app.refresh()
+    from ..rules import drd_nastroje as nt
+    guide = [] if camp["system"] != "drd" else [
+        ("g", "", "Vodítko (" + nt.XP_PAGE + "): " + " · ".join(f"{a}: {b}" for a, b in nt.XP_KINDS), "info")]
     app.form("Zkušenosti za úkol", [("name", "Za co (např. zachráněný kupec)", "Úkol: ", "text"),
-                                    ("xp", "Zkušenosti celkem", 0, "int")], save, save_label="Přidat")
+                                    ("xp", "Zkušenosti celkem", 0, "int"), *guide], save, save_label="Přidat")
 
 
 # =============================================================================================== Poznámky
