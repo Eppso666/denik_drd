@@ -18,7 +18,7 @@ import time
 import flet as ft
 
 from .. import model, sync
-from ..rules import dh, drd, drd_pj
+from ..rules import dh, drd, drd_pj, drd_souboj as so
 from ..rules.common import fmt
 from .journal import DH_FIELDS, DRD_FIELDS
 from .kit import column
@@ -541,16 +541,46 @@ def _roll_ini(sysname: str) -> int:
     return random.randint(1, 6)
 
 
+def _sort_order(camp) -> None:
+    c = camp["combat"]
+    cur = c["order"][c["turn"]]["id"] if c["order"] and c["turn"] < len(c["order"]) else None
+    if camp["system"] == "drd":
+        c["order"].sort(key=so.order_key)
+    else:
+        c["order"].sort(key=lambda x: -x["ini"])
+    if cur:
+        c["turn"] = next((i for i, x in enumerate(c["order"]) if x["id"] == cur), 0)
+
+
+def _new_ini(camp, x) -> int:
+    """Iniciativa nového účastníka: po stranách jeden hod za stranu, stejné nestvůry hází jednou (PPZ PJ s. 109)."""
+    c = camp.get("combat") or {}
+    if camp["system"] == "drd":
+        if c.get("ini_mode") == "Po stranách":
+            side = c.setdefault("side_ini", {})
+            if x["kind"] not in side:
+                side[x["kind"]] = _roll_ini("drd")
+            return side[x["kind"]]
+        if x["kind"] == "monster":
+            same = next((o for o in c.get("order", []) if o is not x and o.get("ini") is not None
+                         and o.get("base") and o.get("base") == x.get("base")), None)
+            if same:
+                return same["ini"]
+    return _roll_ini(camp["system"])
+
+
 def start_combat(app, camp) -> None:
-    order = []
+    camp["combat"] = {"round": 1, "turn": 0, "order": [], "target": None, "ini_mode": "Každý zvlášť",
+                      "surprise": "Nikdo", "water": 0, "light": False, "night": False, "storm": False, "brawl": False}
     for m in players(camp):
         s = m.get("snapshot") or {}
         sh = (camp.get("sheets") or {}).get(m["user_id"]) or {}
         hp, hpm = gm_view_hp(camp, m)
-        order.append({"id": model.new_id(), "kind": "player", "uid": m["user_id"], "name": s.get("name", "?"),
-                      "ini": _roll_ini(camp["system"]), "hp": hp if hp is not None else 0, "hpm": hpm or 1,
-                      "oc": sh.get("oc")})
-    camp["combat"] = {"round": 1, "turn": 0, "order": sorted(order, key=lambda x: -x["ini"]), "target": None}
+        x = {"id": model.new_id(), "kind": "player", "uid": m["user_id"], "name": s.get("name", "?"),
+             "hp": hp if hp is not None else 0, "hpm": hpm or 1, "oc": sh.get("oc"), "attrs": sh.get("attrs") or []}
+        x["ini"] = _new_ini(camp, x)
+        camp["combat"]["order"].append(x)
+    _sort_order(camp)
     app.save_gm(camp)
 
 
@@ -569,11 +599,16 @@ def add_monster(app, camp, b: dict) -> None:
     hp = hp or rb.roll_hp(b.get("zvt"))
     n = sum(1 for x in c["order"] if x.get("base") == b.get("name")) + 1
     name = b.get("name", "Nestvůra") + (f" {n}" if n > 1 else "")
-    c["order"].append({"id": model.new_id(), "kind": "monster", "base": b.get("name"), "name": name,
-                       "ini": _roll_ini(camp["system"]), "hp": hp, "hpm": hp, "uc": uc,
-                       "oc": rb.defense(b.get("oc")), "dmg": dmg, "xp": rb.xp_value(b.get("xp")),
-                       "size": str(b.get("size") or ""), "attacks": str(b.get("uc") or "")})
-    c["order"].sort(key=lambda x: -x["ini"])
+    atk = so.attacks(b.get("uc")) if camp["system"] == "drd" and not isinstance(b.get("uc"), (int, float)) \
+        else [("útok", uc, dmg)]
+    x = {"id": model.new_id(), "kind": "monster", "base": b.get("name"), "name": name, "hp": hp, "hpm": hp,
+         "uc": uc, "oc": rb.defense(b.get("oc")), "dmg": dmg, "xp": rb.xp_value(b.get("xp")),
+         "size": str(b.get("size") or ""), "attacks": str(b.get("uc") or ""), "atk": [list(a) for a in atk],
+         "ini_bonus": so.multi_ini_bonus(len(atk)) if camp["system"] == "drd" else 0,
+         "aquatic": "vodní" in str(b.get("pohyb") or "")}
+    x["ini"] = _new_ini(camp, x)
+    c["order"].append(x)
+    _sort_order(camp)
     app.save_gm(camp)
 
 
@@ -605,17 +640,24 @@ def pj_souboj(app):
     def next_turn(e):
         if not order:
             return
-        c["turn"] += 1
-        if c["turn"] >= len(order):
-            c["turn"] = 0
-            c["round"] += 1
+        for _ in range(len(order) + 1):  # překvapení v 1. kole nejednají
+            c["turn"] += 1
+            if c["turn"] >= len(order):
+                c["turn"] = 0
+                c["round"] += 1
+            if not _surprised(camp, order[c["turn"]]):
+                break
         app.save_gm(camp)
         app.refresh()
 
     def reroll(e):
+        c["side_ini"] = {}
         for x in order:
-            x["ini"] = _roll_ini(camp["system"])
-        order.sort(key=lambda x: -x["ini"])
+            x["ini"] = None
+        for x in order:
+            x["ini"] = _new_ini(camp, x)
+        c["turn"] = 0
+        _sort_order(camp)
         c["turn"] = 0
         app.save_gm(camp)
         app.refresh()
@@ -625,6 +667,10 @@ def pj_souboj(app):
         ft.Row([k.text(f"Kolo {c['round']}", size=22, weight=ft.FontWeight.BOLD, head=True, expand=True),
                 k.button("Další na tahu", next_turn, primary=False, icon=ft.Icons.CHEVRON_RIGHT, height=42)],
                vertical_alignment=ft.CrossAxisAlignment.CENTER),
+    ]
+    if camp["system"] == "drd":
+        controls.append(_conditions(app, camp))
+    controls += [
         k.section("Iniciativa", icon=ft.Icons.HOURGLASS_EMPTY, trailing=k.link("Hodit znovu", reroll)),
         *(rows or [k.empty("V boji nikdo není.")]),
     ]
@@ -635,6 +681,10 @@ def pj_souboj(app):
                          expand=1, height=44),
                 k.button("Ukončit boj", lambda e: end_combat(app, camp), primary=False, icon=ft.Icons.CLOSE, expand=1,
                          height=44)], spacing=8),
+        *([ft.Row([k.button("Útěk", lambda e: escape_dialog(app, camp), primary=False, icon=ft.Icons.DIRECTIONS_RUN,
+                            expand=1, height=44),
+                   k.button("Pravidla", lambda e: combat_rules(app), primary=False, icon=ft.Icons.MENU_BOOK_OUTLINED,
+                            expand=1, height=44)], spacing=8)] if camp["system"] == "drd" else []),
         k.muted("Zásah hráče se mu hned odečte v jeho Deníku. Za poražené nestvůry nabídne aplikace zkušenosti.", size=12),
     ]
     return Screen("Souboj", [column(controls)])
@@ -657,11 +707,15 @@ def _turn(app, camp, x, active) -> ft.Control:
             if m:
                 edit_player(app, camp, m)
     body = ft.Row([
-        ft.Container(k.text(str(x["ini"]), size=15, weight=ft.FontWeight.BOLD, head=True), width=34, height=34,
+        ft.Container(k.text(str(x["ini"] + int(x.get("ini_bonus", 0) or 0)), size=15, weight=ft.FontWeight.BOLD,
+                            head=True), width=34, height=34,
                      alignment=ft.Alignment.CENTER, bgcolor=l.bg, border=ft.Border.all(1, l.frame),
                      border_radius=ft.BorderRadius.all(l.radius)),
-        ft.Column([ft.Row([k.text(x["name"], size=15, weight=ft.FontWeight.BOLD, max_lines=1), tag], spacing=6),
-                   k.bar(max(0, x["hp"]), max(1, x["hpm"]), l.hp, l.hp_dark, height=10)], spacing=4, expand=True),
+        ft.Column([ft.Row([k.text(x["name"], size=15, weight=ft.FontWeight.BOLD, max_lines=1), tag,
+                           *([k.badge("PŘEKVAPEN")] if _surprised(camp, x) else [])], spacing=6),
+                   k.bar(max(0, x["hp"]), max(1, x["hpm"]), l.hp, l.hp_dark, height=10),
+                   *([k.muted(_monster_line(x), size=11)] if monster and camp["system"] == "drd" else [])],
+                  spacing=4, expand=True),
         k.text(f"{x['hp']}/{x['hpm']}", size=14, weight=ft.FontWeight.BOLD, head=True),
     ], spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER)
     return ft.Container(body, padding=ft.Padding.symmetric(horizontal=12, vertical=10),
@@ -675,12 +729,22 @@ def _act(app, camp, cur) -> ft.Control:
     k = app.kit
     l = app.look
     c = camp["combat"]
+    pen = _water(camp)
+    if _surprised(camp, cur):
+        return k.framed(ft.Column([
+            k.text(f"Na tahu: {cur['name']}", size=17, weight=ft.FontWeight.BOLD, head=True),
+            k.muted("Je překvapen – v 1. kole nejedná (PPZ PJ s. 108).", size=13)], spacing=8), glow=True)
     if cur["kind"] != "monster":
         return k.framed(ft.Column([
             ft.Row([ft.Icon(ft.Icons.SPORTS_MARTIAL_ARTS, size=20, color=l.orn),
                     k.text(f"Na tahu: {cur['name']}", size=17, weight=ft.FontWeight.BOLD, head=True)], spacing=8),
-            k.muted("Hráč hází ve svém telefonu (Kostky → Souboj). Zásah od nestvůry zapíšeš klepnutím na hráče.", size=13),
+            k.muted("Hráč hází ve svém telefonu (Kostky → Souboj). Zásah od nestvůry zapíšeš klepnutím na hráče."
+                    + (f" Boj ve vodě: hráč má {pen} k útoku i obraně." if pen else ""), size=13),
         ], spacing=8), glow=True)
+    atk = cur.get("atk") or [["útok", cur["uc"], cur["dmg"]]]
+    used = cur.get("used") if (cur.get("used_round") == c["round"]) else 0
+    used = used or 0
+    a_idx = min(used, len(atk) - 1)
     targets = [x for x in c["order"] if x["kind"] == "player" and x["hp"] > 0]
     names = [x["name"].split()[0] for x in targets]
     tgt = next((x for x in targets if x["id"] == c.get("target")), targets[0] if targets else None)
@@ -690,8 +754,11 @@ def _act(app, camp, cur) -> ft.Control:
         c["target"] = t["id"] if t else None
         app.refresh()
 
-    stats = (f"ÚČ {cur['uc']} · OČ {cur['oc']} · Útočnost {fmt(cur['dmg'])}" if camp["system"] == "drd"
+    a = atk[a_idx]
+    stats = (f"{a[0].capitalize()}: ÚČ {a[1]} · útočnost {fmt(a[2])} · OČ {cur['oc']}" if camp["system"] == "drd"
              else f"ÚČ {cur['uc']} · OČ {cur['oc']} · Zranění {cur['dmg']}")
+    if len(atk) > 1:
+        stats = f"Útok {min(used + 1, len(atk))}/{len(atk)} v kole · " + stats
     return k.framed(ft.Column([
         ft.Row([ft.Icon(ft.Icons.SPORTS_MARTIAL_ARTS, size=20, color=l.orn),
                 k.text(f"Na tahu: {cur['name']}", size=17, weight=ft.FontWeight.BOLD, head=True)], spacing=8),
@@ -700,25 +767,35 @@ def _act(app, camp, cur) -> ft.Control:
         *([k.muted(f"Útoky: {cur['attacks']} (víc útoků zadej dalším hodem)", size=12)]
           if cur.get("attacks") and ("+" in cur["attacks"].split("=", 1)[-1] or ";" in cur["attacks"]) else []),
         k.pills(names, tgt["name"].split()[0] if tgt else "", pick) if names else ft.Container(),
-        ft.Row([k.button("Útok", lambda e: attack(app, camp, cur, tgt, hidden=False), icon=ft.Icons.SPORTS_MARTIAL_ARTS,
-                         expand=1, disabled=tgt is None),
-                k.button("Skrytý hod", lambda e: attack(app, camp, cur, tgt, hidden=True), primary=False,
+        ft.Row([k.button("Útok", lambda e: attack(app, camp, cur, tgt, hidden=False, idx=a_idx),
+                         icon=ft.Icons.SPORTS_MARTIAL_ARTS, expand=1, disabled=tgt is None),
+                k.button("Skrytý hod", lambda e: attack(app, camp, cur, tgt, hidden=True, idx=a_idx), primary=False,
                          icon=ft.Icons.VISIBILITY_OFF_OUTLINED, expand=1, disabled=tgt is None)], spacing=8),
     ], spacing=10), glow=True)
 
 
-def attack(app, camp, mon, tgt, hidden: bool) -> None:
+def attack(app, camp, mon, tgt, hidden: bool, idx: int = 0) -> None:
     if tgt is None:
         return
     k = app.kit
     l = app.look
+    c = camp["combat"]
+    atk = mon.get("atk") or [["útok", mon["uc"], mon["dmg"]]]
+    a_name, a_uc, a_dmg = atk[min(idx, len(atk) - 1)]
     rolls = drd.combat_roll() if camp["system"] == "drd" else dh.combat_roll(app.settings.get("dh_exploding", True))
     roll = sum(rolls)
-    total = mon["uc"] + roll
+    pen = _water(camp)
+    mon_pen = 0 if mon.get("aquatic") else pen  # suchozemci ve vodě mají postih k útoku i obraně (PPP PJ s. 130)
+    total = a_uc + roll + mon_pen
     r = drd if camp["system"] == "drd" else dh
     oc = tgt.get("oc")
-    dmg = r.wound(total, int(oc), mon["dmg"]) if oc is not None else max(0, mon["dmg"])
+    oc_eff = int(oc) + pen if oc is not None else None
+    dmg = r.wound(total, oc_eff, a_dmg) if oc is not None else max(0, a_dmg)
     st = {"dmg": dmg}
+    if camp["system"] == "drd":
+        mon["used"] = (mon.get("used", 0) if mon.get("used_round") == c["round"] else 0) + 1
+        mon["used_round"] = c["round"]
+        app.save_gm(camp)
     queue(app, camp, {"op": "roll", "who": mon["name"], "label": f"Útok na {tgt['name']}", "result": str(total),
                       "hidden": hidden})
     label = k.text("", size=28, weight=ft.FontWeight.BOLD, head=True, color=l.bad, align=ft.TextAlign.CENTER)
@@ -736,17 +813,26 @@ def attack(app, camp, mon, tgt, hidden: bool) -> None:
             draw()
         return h
 
+    brawl = bool(c.get("brawl")) and camp["system"] == "drd"
+
     def apply(e):
         app.close_dialog()
         if st["dmg"] > 0:
             tgt["hp"] -= st["dmg"]
-            queue(app, camp, {"op": "adjust", "uid": tgt["uid"],
-                              "payload": {"hp_delta": -st["dmg"], "reason": f"zásah: {mon['name']}"}})
+            reason = f"zásah: {mon['name']}"
+            if brawl:
+                reason += " (rvačka – stínové zranění, po boji se vrátí)"
+            queue(app, camp, {"op": "adjust", "uid": tgt["uid"], "payload": {"hp_delta": -st["dmg"], "reason": reason}})
         app.refresh()
 
     draw()
-    detail = f"ÚČ {mon['uc']} + hod {'+'.join(str(x) for x in rolls)} = {total}" + \
-             (f" proti OČ {oc}" if oc is not None else " (OČ hráče neznám – uprav zásah)")
+    detail = (f"{a_name.capitalize()}: ÚČ {a_uc} + hod {'+'.join(str(x) for x in rolls)}"
+              + (f" {fmt(mon_pen)} voda" if mon_pen else "") + f" = {total}"
+              + (f" proti OČ {oc}" + (f" {fmt(pen)} voda = {oc_eff}" if pen else "") if oc is not None
+                 else " (OČ hráče neznám – uprav zásah)"))
+    if brawl:
+        _shadow, real = so.brawl_split(max(dmg, 0), defended=False)
+        detail += f". Rvačka: stínové zranění; nebrání-li se hráč, je {real} z toho skutečných."
     app.page.show_dialog(ft.AlertDialog(
         title=k.text(f"{mon['name']} → {tgt['name']}" + (" (skrytě)" if hidden else ""), size=18,
                      weight=ft.FontWeight.BOLD, head=True), bgcolor=l.card,
@@ -772,6 +858,147 @@ def _monster_hp(app, camp, x) -> None:
         app.save_gm(camp)
         app.refresh()
     app.form(x["name"], [("hp", f"Životy (max {x['hpm']})", x["hp"], "int")], save, on_delete=remove)
+
+
+def _surprised(camp, x) -> bool:
+    c = camp.get("combat") or {}
+    side = so.SURPRISE.get(c.get("surprise") or "Nikdo")
+    return bool(side) and c.get("round", 1) == 1 and x.get("kind") == side
+
+
+def _water(camp) -> int:
+    c = camp.get("combat") or {}
+    if camp["system"] != "drd":
+        return 0
+    return so.water_penalty(int(c.get("water") or 0), bool(c.get("light")), bool(c.get("night")), bool(c.get("storm")))
+
+
+def _monster_line(x) -> str:
+    parts = []
+    n = len(x.get("atk") or [])
+    if n > 1:
+        parts.append(f"{n} útoky za kolo (+{x.get('ini_bonus', 0)} k iniciativě)")
+    hx = so.hexes(x.get("size", ""))
+    if hx:
+        parts.append(f"velikost {x['size']} · {hx} hex")
+    return " · ".join(parts)
+
+
+def _conditions(app, camp) -> ft.Control:
+    """Podmínky boje DrD: iniciativa, překvapení, rvačka, boj ve vodě (PPZ PJ 108–109, PPP PJ 130)."""
+    k = app.kit
+    c = camp["combat"]
+
+    def setv(key, sort=False):
+        def h(v):
+            c[key] = v
+            if key == "ini_mode":
+                c["side_ini"] = {}
+                for x in c["order"]:
+                    x["ini"] = _new_ini(camp, x)
+            if sort or key == "ini_mode":
+                _sort_order(camp)
+            if key == "surprise" and c["round"] == 1 and c["order"] and _surprised(camp, c["order"][c["turn"]]):
+                c["turn"] = next((i for i, x in enumerate(c["order"]) if not _surprised(camp, x)), 0)
+            app.save_gm(camp)
+            app.refresh()
+        return h
+
+    def toggle(key):
+        def h(e):
+            c[key] = bool(e.control.value)
+            app.save_gm(camp)
+            app.refresh()
+        return h
+
+    depth = int(c.get("water") or 0)
+    pen = _water(camp)
+    rows: list[ft.Control] = [
+        k.muted("Iniciativa", size=12), k.pills(["Každý zvlášť", "Po stranách"], c.get("ini_mode", "Každý zvlášť"),
+                                                 setv("ini_mode"), equal=True),
+        k.muted("Překvapen v 1. kole", size=12), k.pills(list(so.SURPRISE), c.get("surprise", "Nikdo"),
+                                                         setv("surprise"), equal=True),
+        k.switch_row("Rvačka (bez zbraní)", bool(c.get("brawl")), toggle("brawl")),
+        k.stepper(f"{depth} sáhů" if depth else "na suchu",
+                  lambda e: setv("water")(max(0, depth - 10)), lambda e: setv("water")(depth + 10),
+                  label="Boj ve vodě", sub=(f"suchozemci {pen} k útoku i obraně" if pen else "hloubka po 10 sázích")),
+    ]
+    if depth:
+        rows += [k.switch_row("Světlo s sebou (o 1 menší postih)", bool(c.get("light")), toggle("light")),
+                 k.switch_row("Noc (−7)", bool(c.get("night")), toggle("night")),
+                 k.switch_row("Bouře na hladině (do 10 sáhů −3)", bool(c.get("storm")), toggle("storm"))]
+    return k.framed(ft.Column(rows, spacing=6))
+
+
+def escape_dialog(app, camp) -> None:
+    """Útěk a pronásledování: nutný náskok podle prostředí (PPZ PJ s. 109)."""
+    k = app.kit
+    l = app.look
+    st = {"env": "podzemí", "dist": 10}
+    out = k.text("", size=18, weight=ft.FontWeight.BOLD, head=True)
+    envs = [n for n, _ in drd_pj.LEAD]
+    pills = ft.Column()
+    dist_txt = k.text("", size=16, weight=ft.FontWeight.BOLD)
+
+    def draw():
+        got, need, ok = so.escape(st["dist"], st["env"])
+        dist_txt.value = f"{st['dist']} sáhů = náskok {got}"
+        out.value = f"Potřeba {need}: " + ("útěk se podaří" if ok else "zatím nestačí")
+        out.color = l.ok if ok else l.bad
+        pills.controls = [k.pills(envs, st["env"], pick, wrap=True)]
+        try:
+            app.page.update()
+        except Exception:  # noqa: BLE001
+            pass
+
+    def pick(v):
+        st["env"] = v
+        draw()
+
+    def ch(d):
+        def h(e):
+            st["dist"] = max(0, st["dist"] + d)
+            draw()
+        return h
+
+    draw()
+    app.page.show_dialog(ft.AlertDialog(
+        title=k.text("Útěk a pronásledování", size=19, weight=ft.FontWeight.BOLD, head=True), bgcolor=l.card,
+        content=ft.Container(ft.Column([
+            pills,
+            ft.Row([k.square_button(ft.Icons.REMOVE, ch(-5), "Méně"), dist_txt,
+                    k.square_button(ft.Icons.ADD, ch(5), "Více")], alignment=ft.MainAxisAlignment.CENTER),
+            out, k.muted("Náskok = vzdálenost od pronásledovatele ÷ 5 sáhů. " + so.ESCAPE_NOTE, size=12),
+            k.muted(drd_pj.LEAD_PAGE, size=11)], spacing=10, tight=True), width=340),
+        actions=[ft.TextButton("Zavřít", on_click=lambda e: app.close_dialog())]))
+
+
+def combat_rules(app) -> None:
+    """Tahák pravidel souboje pro PJ (jen připomínky s odkazem na stranu)."""
+    k = app.kit
+    l = app.look
+    water = " · ".join(f"do {d} sáhů {p}" if d < 10 ** 6 else f"hlouběji {p}" for d, p in so.WATER)
+    items = [("Iniciativa", so.TIE_NOTE + " Stejné nestvůry hází jednou; vícenásobné útoky +6 za každý útok nad jeden "
+                            "(každý útok i obrana je akce).", so.PAGE_INI),
+             ("Překvapení", so.SURPRISE_NOTE, so.PAGE_INI),
+             ("Střelba", so.SHOOT_NOTE, so.PAGE_INI), ("Kouzlení", so.SPELL_NOTE, so.PAGE_INI),
+             ("Postavení nestvůr", "Velikost → hexy: " + ", ".join(f"{a} {b}" for a, b in so.HEXES.items())
+              + ". Krok: žádná část těla dál než na sousední hex; otočka: jedna část zůstane, žádná o víc než 2 hexy. "
+                "Nestvůry útočí na nejbližšího, taktiku družiny si nevšimnou.", so.PAGE_MULTI),
+             ("Vícenásobné útoky", "Útoky spojené „+“ jsou v jednom kole; pořadí útoků podle úvahy (drak: tlama, 2× pařáty).",
+              so.PAGE_MULTI),
+             ("Rvačka", so.BRAWL_NOTE + " Nebránící se postava zraněná za 4+: polovina (nahoru) skutečné zranění.",
+              so.PAGE_SKY),
+             ("Boj ve vodě", f"Suchozemci k útoku i obraně: {water}; se světlem o 1 méně, v noci −7, bouře na hladině "
+                             "do 10 sáhů −3.", so.PAGE_SKY),
+             ("Zabití postavy", so.DEATH_NOTE, so.PAGE_SKY)]
+    body: list[ft.Control] = []
+    for title, text, page in items:
+        body += [k.text(title, size=15, weight=ft.FontWeight.BOLD, head=True), k.muted(f"{text} ({page})", size=12)]
+    app.page.show_dialog(ft.AlertDialog(
+        title=k.text("Pravidla souboje", size=19, weight=ft.FontWeight.BOLD, head=True), bgcolor=l.card,
+        content=ft.Container(ft.Column(body, spacing=6, tight=True, scroll=ft.ScrollMode.AUTO), width=380),
+        actions=[ft.TextButton("Zavřít", on_click=lambda e: app.close_dialog())]))
 
 
 def end_combat(app, camp) -> None:

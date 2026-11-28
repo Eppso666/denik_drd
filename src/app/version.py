@@ -1,9 +1,18 @@
 """Číslo verze a novinky, které se po aktualizaci ukážou na úvodní obrazovce."""
 from __future__ import annotations
 
-VERSION = "0.20.0"
+VERSION = "0.21.0"
 
 CHANGES: dict[str, list[str]] = {
+    "0.21.0": [
+        "Souboj PJ (DrD): iniciativa každý zvlášť nebo po stranách, stejné nestvůry hází jednou, shoda podle "
+        "obratnosti a dalších vlastností, vícenásobné útoky +6 k iniciativě za každý útok navíc.",
+        "Překvapení: zvolená strana v 1. kole nejedná (tah se jí přeskočí).",
+        "Nestvůra útočí postupně všemi útoky z bestiáře (např. drak 2× pařáty a tlama), u každého své ÚČ a útočnost; "
+        "u nestvůry je vidět velikost a kolik hexů zabírá.",
+        "Podmínky boje: rvačka (stínová zranění), boj ve vodě podle hloubky, světla, noci a bouře.",
+        "Útěk (nutný náskok podle prostředí) a tahák Pravidla souboje (střelba, kouzlení, postavení, zabití postavy).",
+    ],
     "0.20.0": [
         "Bestiář PJ (DrD): filtry podle příručky (PPZ, PPP, PPE, Moje) a velikosti, hledání i podle skupiny a poznámky, "
         "řazení podle abecedy, počet nalezených.",

@@ -1120,3 +1120,77 @@ def test_bestiar_pj_balicek(make_app):
     # upravit kopii → Moje nestvůry
     own = pj._to_own(camp, app.pj_content["bestiar"]["drd"][1])
     assert own["uc"] == 16 and own["dmg"] == 2 and own["oc"] == 16 and own["xp"] == 12500 and own["_new"]
+
+
+def test_faze3_souboj_pj(make_app):
+    import random
+    from app.rules import drd_souboj as so
+    from app.ui import pj
+    from app.ui import start as st
+    # pravidla
+    assert so.attacks("(+7+5/+2, 5/+2) = 12/+2 + 12/+2 pařáty; (+7+9/+2) = 16/+2 tlama") == \
+        [("pařáty", 12, 2), ("pařáty", 12, 2), ("tlama", 16, 2)]
+    assert so.attacks("(+2+2/+1) = 4/+1 drápy + (+2+2/+1) = 4/+1 tlama") == [("drápy", 4, 1), ("tlama", 4, 1)]
+    assert so.attacks("(+4+5) = 9; (+4+5/+6) = 9/+6 s rozběhem") == [("útok", 9, 0)]
+    assert so.attacks("(+4+3) = 7 ruce (2× za kolo); +4 + síla zbraně") == [("ruce", 7, 0)] * 2
+    assert so.multi_ini_bonus(3) == 12 and so.multi_ini_bonus(1) == 0  # +6 za každý útok nad jeden (PPZ PJ 109)
+    assert so.water_penalty(25) == -4 and so.water_penalty(25, light=True) == -3 and so.water_penalty(5, night=True) == -7
+    assert so.water_penalty(5, storm=True) == -3 and so.water_penalty(0) == 0
+    assert so.brawl_split(5, defended=False) == (2, 3) and so.brawl_split(3, defended=False) == (3, 0)
+    assert so.escape(22, "podzemí") == (4, 4, True) and so.escape(22, "cesta")[2] is False
+    assert so.hexes("C") == "3 (1 × 3)"
+    # shoda iniciativy: obratnější dřív
+    a = {"ini": 4, "attrs": [10, 15, 10, 10, 10], "hp": 5, "hpm": 5}
+    b = {"ini": 4, "attrs": [10, 12, 10, 10, 10], "hp": 5, "hpm": 5}
+    assert sorted([b, a], key=so.order_key)[0] is a
+    # Stůl PJ
+    app, page = make_app()
+    app.go("doupe")
+    st.new_campaign_dialog(app)
+    d = page.dialogs[-1]
+    f = [x for x in walk(d) if isinstance(x, ft.TextField)]
+    f[0].value, f[1].value, f[2].value = "Souboj", "drak1234", "drak1234"
+    d.actions[-1].on_click(Ev(d.actions[-1]))
+    drain(page)
+    camp = app.camp
+    camp["members"] = [{"user_id": "u1", "role": "player", "snapshot": {"name": "Ulaj"}}]
+    camp["sheets"] = {"u1": {"name": "Ulaj", "hp": 20, "hp_max": 20, "oc": 5, "attrs": [12, 14, 12, 10, 10]}}
+    pj.start_combat(app, camp)
+    drak = {"name": "Drak", "zvt": "12", "uc": "(+7+5/+2, 5/+2) = 12/+2 + 12/+2 pařáty; (+7+9/+2) = 16/+2 tlama",
+            "oc": "(+3+9) = 12", "size": "E", "xp": "3000", "pohyb": "8/drak"}
+    pj.add_monster(app, camp, drak)
+    pj.add_monster(app, camp, drak)
+    c = camp["combat"]
+    m1, m2 = [x for x in c["order"] if x["kind"] == "monster"]
+    assert m1["ini"] == m2["ini"] and m1["ini_bonus"] == 12 and len(m1["atk"]) == 3  # stejné nestvůry hází jednou
+    assert c["order"][0]["kind"] == "monster"  # +12 k iniciativě je vždy předběhne
+    # překvapení: nestvůry v 1. kole nejednají
+    pj._conditions(app, camp)
+    c["surprise"] = "Nestvůry"
+    c["turn"] = 0
+    app.go("pj_souboj")
+    assert pj._surprised(camp, c["order"][0])
+    nxt = next(x for x in walk(page.views) if any("Další na tahu" in str(getattr(y, "value", "")) for y in walk(x))
+               and getattr(x, "on_click", None))
+    nxt.on_click(Ev(nxt))
+    drain(page)
+    assert c["order"][c["turn"]]["kind"] == "player"
+    nxt = next(x for x in walk(page.views) if any("Další na tahu" in str(getattr(y, "value", "")) for y in walk(x))
+               and getattr(x, "on_click", None))
+    nxt.on_click(Ev(nxt))
+    drain(page)
+    assert c["round"] == 2 and c["order"][c["turn"]]["kind"] == "monster"
+    # útoky drak: pařáty, pařáty, tlama; voda 25 sáhů = −4 hráči k obraně, drak (suchozemec) −4 k útoku
+    c["water"] = 25
+    tgt = next(x for x in c["order"] if x["kind"] == "player")
+    random.seed(3)
+    mon = c["order"][c["turn"]]
+    pj.attack(app, camp, mon, tgt, hidden=True, idx=0)
+    texts = " ".join(str(getattr(x, "value", "")) for x in walk(page.dialogs[-1]))
+    assert "Pařáty: ÚČ 12" in texts and "−4 voda" in texts and "OČ 5 −4 voda = 1" in texts
+    assert mon["used"] == 1 and mon["used_round"] == 2
+    app.close_dialog()
+    pj.escape_dialog(app, camp)
+    pj.combat_rules(app)
+    texts = " ".join(str(getattr(x, "value", "")) for x in walk(page.dialogs[-1]))
+    assert "PPP PJ s. 130" in texts and "+6 za každý útok" in texts
