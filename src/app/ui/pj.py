@@ -558,12 +558,21 @@ def add_monster(app, camp, b: dict) -> None:
     if not _combat(camp):
         start_combat(app, camp)
     c = camp["combat"]
-    hp = int(b.get("hp", 0) or 0) or 10
+    from ..rules import drd_bestiar as rb
+    uc, dmg = rb.attack(b.get("uc"))
+    if isinstance(b.get("uc"), (int, float)) or str(b.get("uc", "")).lstrip("-").isdigit():
+        uc, dmg = int(b.get("uc") or 0), int(b.get("dmg", 0) or 0)
+    try:
+        hp = int(b.get("hp", 0) or 0)
+    except (TypeError, ValueError):
+        hp = 0
+    hp = hp or rb.roll_hp(b.get("zvt"))
     n = sum(1 for x in c["order"] if x.get("base") == b.get("name")) + 1
     name = b.get("name", "Nestvůra") + (f" {n}" if n > 1 else "")
     c["order"].append({"id": model.new_id(), "kind": "monster", "base": b.get("name"), "name": name,
-                       "ini": _roll_ini(camp["system"]), "hp": hp, "hpm": hp, "uc": int(b.get("uc", 0) or 0),
-                       "oc": int(b.get("oc", 0) or 0), "dmg": int(b.get("dmg", 0) or 0), "xp": int(b.get("xp", 0) or 0)})
+                       "ini": _roll_ini(camp["system"]), "hp": hp, "hpm": hp, "uc": uc,
+                       "oc": rb.defense(b.get("oc")), "dmg": dmg, "xp": rb.xp_value(b.get("xp")),
+                       "size": str(b.get("size") or ""), "attacks": str(b.get("uc") or "")})
     c["order"].sort(key=lambda x: -x["ini"])
     app.save_gm(camp)
 
@@ -686,7 +695,10 @@ def _act(app, camp, cur) -> ft.Control:
     return k.framed(ft.Column([
         ft.Row([ft.Icon(ft.Icons.SPORTS_MARTIAL_ARTS, size=20, color=l.orn),
                 k.text(f"Na tahu: {cur['name']}", size=17, weight=ft.FontWeight.BOLD, head=True)], spacing=8),
-        k.muted(stats + (" · cíl:" if targets else " · žádný cíl"), size=13),
+        k.muted(stats + (f" · velikost {cur['size']}" if cur.get("size") else "")
+                + (" · cíl:" if targets else " · žádný cíl"), size=13),
+        *([k.muted(f"Útoky: {cur['attacks']} (víc útoků zadej dalším hodem)", size=12)]
+          if cur.get("attacks") and ("+" in cur["attacks"].split("=", 1)[-1] or ";" in cur["attacks"]) else []),
         k.pills(names, tgt["name"].split()[0] if tgt else "", pick) if names else ft.Container(),
         ft.Row([k.button("Útok", lambda e: attack(app, camp, cur, tgt, hidden=False), icon=ft.Icons.SPORTS_MARTIAL_ARTS,
                          expand=1, disabled=tgt is None),
@@ -777,20 +789,32 @@ def end_combat(app, camp) -> None:
 
 def pj_bestiar(app):
     from ..core import Screen
+    from ..rules import drd_bestiar as rb
 
     camp = app.camp
     k = app.kit
     l = app.look
     sysk = camp["system"]
-    src = app.ui.get("pjb_src", "Z pravidel PJ")
-    size = app.ui.get("pjb_size", "Vše")
     q = app.ui.get("pjb_q", "")
+    size = app.ui.get("pjb_size", "Vše")
     rules = list((app.pj_content.get("bestiar") or {}).get(sysk) or [])
     mine = app.bestiary.get(sysk, [])
-    items = rules if src == "Z pravidel PJ" else mine
+    if sysk == "drd":
+        book = app.ui.get("pjb_book", "Vše")
+        if book == "Moje":
+            items = [(x, "mine") for x in mine]
+        else:
+            items = [(x, "rules") for x in rules if book == "Vše" or x.get("book") == book]
+            if book == "Vše":
+                items += [(x, "mine") for x in mine]
+    else:
+        book = app.ui.get("pjb_src", "Z pravidel PJ")
+        items = [(x, "rules") for x in rules] if book == "Z pravidel PJ" else [(x, "mine") for x in mine]
     from .kit import matches
-    shown = [b for b in items if matches(q, b.get("name"), b.get("kind"))
-             and (size == "Vše" or str(b.get("size", "")).upper().startswith(size))]
+    shown = [(x, src) for x, src in items
+             if matches(q, x.get("name"), x.get("group"), x.get("kind"), x.get("note"))
+             and (sysk != "drd" or rb.size_matches(x.get("size", ""), size))]
+    shown.sort(key=lambda t: (str(t[0].get("name", "")).lower()))
 
     def set_ui(key):
         def h(v):
@@ -799,25 +823,31 @@ def pj_bestiar(app):
         return h
 
     controls: list[ft.Control] = [
-        k.note("Obsah příruček Pána jeskyně. Je jen v telefonu PJ (nahraný balíček) – v aplikaci hráče ani "
-               "v repozitáři není."),
-        k.search(q, set_ui("pjb_q"), "Hledat nestvůru…"),
-        k.pills(["Z pravidel PJ", "Moje nestvůry"], src, set_ui("pjb_src"), wrap=False),
+        k.search(q, set_ui("pjb_q"), "Hledat nestvůru, skupinu…"),
     ]
     if sysk == "drd":
-        controls.append(k.pills(["Vše", "A", "B", "C", "D", "E"], size, set_ui("pjb_size")))
-    if shown:
-        controls.append(k.list_card([_beast_row(app, camp, b, src) for b in shown]))
-    elif src == "Z pravidel PJ" and not rules:
+        controls += [k.pills(rb.BOOKS, book, set_ui("pjb_book"), equal=True),
+                     k.pills(rb.SIZES, size, set_ui("pjb_size"), equal=True)]
+    else:
+        controls.append(k.pills(["Z pravidel PJ", "Moje nestvůry"], book, set_ui("pjb_src"), wrap=False))
+    if not rules and book != "Moje" and book != "Moje nestvůry":
         controls.append(k.framed(ft.Column([
-            k.text("Příručky PJ zatím nejsou nahrané", size=17, weight=ft.FontWeight.BOLD, head=True),
-            k.muted("Nestvůry z pravidel PJ se načtou z balíčku (soubor .json), který dostaneš zvlášť. Zůstane jen "
-                    "v tomto telefonu. Vlastní nestvůry si přidáš tlačítkem +.", size=14),
+            k.text("Nestvůry z příruček PJ nejsou nahrané", size=17, weight=ft.FontWeight.BOLD, head=True),
+            k.muted("Nahraj balíček PJ (soubor .json). Zůstane jen v tomto zařízení – v aplikaci hráčů ani "
+                    "v repozitáři není. Vlastní nestvůry přidáš tlačítkem +.", size=14),
             k.button("Nahrát balíček PJ", lambda e: app.run(import_package(app)), primary=False,
                      icon=ft.Icons.UPLOAD_FILE, height=44),
         ], spacing=8)))
-    else:
-        controls.append(k.empty("Nic nenalezeno." if q or size != "Vše" else "Zatím žádné nestvůry. Přidej první +."))
+    if shown:
+        controls.append(k.muted(f"{len(shown)} nestvůr", size=12))
+        controls.append(k.list_card([_beast_row(app, camp, x, src) for x, src in shown[:150]]))
+        if len(shown) > 150:
+            controls.append(k.muted("Zobrazeno prvních 150 – zpřesni hledání.", size=12))
+    elif rules or mine:
+        controls.append(k.empty("Nic nenalezeno."))
+    if rules:
+        controls.append(ft.TextButton("Nahrát jiný balíček PJ", icon=ft.Icons.UPLOAD_FILE,
+                                      on_click=lambda e: app.run(import_package(app))))
     controls.append(ft.Container(height=70))
     fab = ft.FloatingActionButton(icon=ft.Icons.ADD, bgcolor=l.accent, foreground_color=l.on_accent,
                                   tooltip="Nová nestvůra", on_click=lambda e: edit_beast(app, camp, None))
@@ -828,54 +858,98 @@ def _beast_row(app, camp, b, src) -> ft.Control:
     k = app.kit
     l = app.look
     if camp["system"] == "drd":
-        sub = f"Životaschopnost {b.get('zvt', '?')} · ÚČ {b.get('uc', 0)} · OČ {b.get('oc', 0)} · velikost {b.get('size') or '?'}"
+        from ..rules import drd_bestiar as rb
+        uc, dmg = rb.attack(b.get("uc"))
+        sub = (f"ŽS {b.get('zvt', '?')} · ÚČ {uc}{'/' + fmt(dmg) if dmg else ''} · OČ {rb.defense(b.get('oc'))}"
+               f" · vel. {b.get('size') or '?'}")
+        if b.get("group"):
+            sub = f"{b['group']} · " + sub
     else:
         sub = f"Životy {b.get('hp', 0)} · ÚČ {b.get('uc', 0)} · OČ {b.get('oc', 0)} · zranění {b.get('dmg', 0)}"
-    right = b.get("src") or ("PJ" if src == "Z pravidel PJ" else "")
+    right = b.get("book") or ("MOJE" if src == "mine" else "PJ")
     return ft.Container(ft.Row([
         ft.Icon(ft.Icons.PETS_OUTLINED, size=22, color=l.orn),
         ft.Column([k.text(b.get("name", "?"), size=16, weight=ft.FontWeight.BOLD, max_lines=1),
                    k.muted(sub, size=13, max_lines=2)], spacing=2, expand=True),
-        k.badge(right) if right else ft.Container(),
+        k.badge(right),
     ], spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER), on_click=lambda e: _beast_detail(app, camp, b, src),
-        ink=True)
+        ink=True, data="beast:" + str(b.get("name")))
 
 
 def _beast_detail(app, camp, b, src) -> None:
     k = app.kit
-    fields = DH_FIELDS if camp["system"] == "dh" else DRD_FIELDS
-    pairs = [(lbl, b.get(key)) for key, lbl, kind in fields[1:] if kind != "long" and b.get(key) not in (None, "")]
-    body: list[ft.Control] = [ft.Row([k.muted(lbl, expand=True), k.text(val, size=14, weight=ft.FontWeight.W_600)])
-                              for lbl, val in pairs]
+    l = app.look
+    body: list[ft.Control] = []
+    if camp["system"] == "drd" and src == "rules":
+        from ..rules import drd_bestiar as rb
+        pairs = [(lbl, b.get(key)) for key, lbl in rb.FIELDS if b.get(key) not in (None, "")]
+    else:
+        fields = DH_FIELDS if camp["system"] == "dh" else DRD_FIELDS
+        pairs = [(lbl, b.get(key)) for key, lbl, kind in fields[1:] if kind != "long" and b.get(key) not in (None, "")]
+    for lbl, val in pairs:
+        body.append(ft.Row([ft.Container(k.muted(lbl, size=13), width=120),
+                            ft.Text(str(val), size=14, weight=ft.FontWeight.W_600, color=l.ink, expand=True)],
+                           spacing=8, vertical_alignment=ft.CrossAxisAlignment.START))
     if b.get("note"):
-        body.append(k.muted(b["note"], size=14))
+        body += [k.divider(), k.muted(b["note"], size=14)]
+    legend = (app.pj_content.get("legenda") or {}) if camp["system"] == "drd" else {}
+    zr = str(b.get("zran") or "")
+    if legend and zr:
+        types = legend.get("typy") or {}
+        lines = [f"{t}: {v}" for t, v in types.items() if zr.startswith(t)]
+        if lines:
+            body.append(k.muted("Zranitelnost " + "; ".join(lines) + " (písmena viz legenda v příručce PJ)", size=12))
+    if b.get("src"):
+        body.append(k.muted(f"Zdroj: {b['src']}", size=12))
 
     def fight(e):
         app.close_dialog()
         add_monster(app, camp, b)
         app.go("pj_souboj")
+        app.toast(f"{b.get('name')} je v souboji.")
+
+    def copy(e):
+        app.close_dialog()
+        edit_beast(app, camp, _to_own(camp, b))
 
     acts = [ft.TextButton("Zavřít", on_click=lambda e: app.close_dialog())]
-    if src != "Z pravidel PJ":
+    if src == "mine":
         acts.insert(0, ft.TextButton("Upravit", on_click=lambda e: (app.close_dialog(), edit_beast(app, camp, b))))
+    else:
+        acts.insert(0, ft.TextButton("Upravit kopii", on_click=copy))
     acts.append(ft.FilledButton(content=ft.Text("Do souboje"), on_click=fight,
-                                style=ft.ButtonStyle(bgcolor=app.look.accent, color=app.look.on_accent)))
+                                style=ft.ButtonStyle(bgcolor=l.accent, color=l.on_accent)))
     app.page.show_dialog(ft.AlertDialog(
-        title=k.text(b.get("name", "Nestvůra"), size=20, weight=ft.FontWeight.BOLD, head=True), bgcolor=app.look.card,
-        content=ft.Container(ft.Column(body, spacing=6, tight=True, scroll=ft.ScrollMode.AUTO), width=340),
+        title=k.text(b.get("name", "Nestvůra"), size=20, weight=ft.FontWeight.BOLD, head=True), bgcolor=l.card,
+        content=ft.Container(ft.Column(body, spacing=6, tight=True, scroll=ft.ScrollMode.AUTO), width=360),
         actions=acts))
+
+
+def _to_own(camp, b) -> dict:
+    """Nestvůra z příručky → koncept vlastní nestvůry (čísla pro Souboj, ostatní do poznámky)."""
+    if camp["system"] != "drd":
+        return {**b, "_new": True}
+    from ..rules import drd_bestiar as rb
+    uc, dmg = rb.attack(b.get("uc"))
+    note = " ".join(x for x in (str(b.get("note") or ""), f"(kopie z {b['src']})" if b.get("src") else "") if x)
+    return {"_new": True, "name": b.get("name", ""), "kind": b.get("group", ""), "zvt": str(b.get("zvt", "")),
+            "hp": rb.roll_hp(b.get("zvt")), "uc": uc, "dmg": dmg, "oc": rb.defense(b.get("oc")),
+            "odl": str(b.get("odl", "")), "inte": str(b.get("inte", "")), "size": str(b.get("size", "")),
+            "zran": str(b.get("zran", "")), "pohyb": str(b.get("pohyb", "")), "presv": str(b.get("presv", "")),
+            "xp": rb.xp_value(b.get("xp")), "note": note}
 
 
 def edit_beast(app, camp, b) -> None:
     sysk = camp["system"]
     fields = DH_FIELDS if sysk == "dh" else DRD_FIELDS
     form = [(key, lbl, (b or {}).get(key, 0 if kind == "int" else ""), kind) for key, lbl, kind in fields]
+    is_new = b is None or b.get("_new")
 
     def save(v):
         if not str(v["name"]).strip():
             app.toast("Vyplň jméno nestvůry.")
             return
-        if b is None:
+        if is_new:
             v["id"] = model.new_id()
             app.bestiary[sysk].insert(0, v)
         else:
@@ -888,7 +962,7 @@ def edit_beast(app, camp, b) -> None:
         app.bestiary[sysk] = [x for x in app.bestiary[sysk] if x is not b]
         app.save(bestiary=sysk)
         app.refresh()
-    app.form("Nová nestvůra" if b is None else "Upravit nestvůru", form, save, on_delete=delete if b else None)
+    app.form("Nová nestvůra" if is_new else "Upravit nestvůru", form, save, on_delete=None if is_new else delete)
 
 
 async def import_package(app) -> None:

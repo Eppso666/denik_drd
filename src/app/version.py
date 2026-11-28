@@ -1,9 +1,18 @@
 """Číslo verze a novinky, které se po aktualizaci ukážou na úvodní obrazovce."""
 from __future__ import annotations
 
-VERSION = "0.19.2"
+VERSION = "0.20.0"
 
 CHANGES: dict[str, list[str]] = {
+    "0.20.0": [
+        "Bestiář PJ (DrD): filtry podle příručky (PPZ, PPP, PPE, Moje) a velikosti, hledání i podle skupiny a poznámky, "
+        "řazení podle abecedy, počet nalezených.",
+        "Karta nestvůry: všechny údaje z příručky (zranitelnost s vysvětlením typu, pohyb, poklady, ochočení, váha a jídlo "
+        "u lovné zvěře…), poznámka a strana; tlačítka Do souboje a Upravit kopii.",
+        "Do souboje se z bestiáře převede útočné číslo, útočnost, OČ, zkušenost a velikost; životy se hodí podle "
+        "životaschopnosti; u více útoků je připomínka.",
+        "Nestvůry z příruček PJ jsou v soukromém balíčku PJ (soubor .json), ne v aplikaci.",
+    ],
     "0.19.2": [
         "Katalog DrD, Jídlo a služby: jídlo na den místo na týden (skromné 3 st 3 md / 21 mn, "
         "dobré 7 st 9 md / 29 mn – přepočteno z týdenních cen PPZ s. 101).",

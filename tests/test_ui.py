@@ -1068,3 +1068,55 @@ def test_jidlo_na_den():
     assert food["Jídlo na den – skromné"] == (21, "3 st 3 md") and catalog.price_md("3 st 3 md") == 33
     assert food["Jídlo na den – dobré"] == (29, "7 st 9 md")
     assert round(230 / 7) == 33 and round(550 / 7) == 79  # týdenní cena z PPZ s. 101 ÷ 7
+
+
+def test_bestiar_pj_balicek(make_app):
+    import random
+    from app.rules import drd_bestiar as rb
+    from app.ui import pj
+    # převody z bestiáře (příklady ve tvaru příručky PJ)
+    assert rb.attack("(+3+5/+1) = 8/+1 pařáty + (+2+4/+1) = 6/+1 tlama") == (8, 1)
+    assert rb.attack("(+7+5/+2, 5/+2) = 12/+2 + 12/+2 pařáty; (+7+9/+2) = 16/+2 tlama") == (12, 2)
+    assert rb.attack("+1 + síla zbraně") == (1, 0) and rb.attack("(−1+3) = 2 kusadla") == (2, 0)
+    assert rb.defense("(+3+4) = 7") == 7 and rb.defense("(−2+3) = 1") == 1 and rb.defense("4 tlama, 6 větve") == 4
+    assert rb.xp_value("1 800") == 1800 and rb.xp_value("40") == 40
+    rng = random.Random(1)
+    assert all(3 <= rb.roll_hp("2+2", rng) <= 18 for _ in range(50))
+    assert all(1 <= rb.roll_hp("½ (1–4 životy)", rng) <= 4 for _ in range(20))
+    assert rb.size_matches("A–B", "B") and rb.size_matches("B až C", "C") and not rb.size_matches("C", "B")
+    # balíček (stejný tvar jako soukromý soubor PJ, tady vymyšlená nestvůra)
+    app, page = make_app()
+    app.pj_content = {"bestiar": {"drd": [
+        {"id": "t1", "name": "Zkušební skřet", "book": "PPZ", "src": "PPZ PJ 999", "group": "Test", "zvt": "1+1",
+         "uc": "(−1+4/+1) = 3/+1 tesák", "oc": "(+1+2) = 3", "size": "A", "xp": "10", "zran": "humanoid", "note": "Jen test."},
+        {"id": "t2", "name": "Zkušební drak", "book": "PPP", "src": "PPP PJ 999", "zvt": "20",
+         "uc": "(+11+5/+2) = 16/+2 pařáty", "oc": "(+3+13) = 16", "size": "E", "xp": "12 500"}]},
+        "legenda": {"typy": {"humanoid": "A, B, C"}}}
+    from app.ui import start as st
+    app.go("doupe")
+    st.new_campaign_dialog(app)
+    d = page.dialogs[-1]
+    fields = [x for x in walk(d) if isinstance(x, ft.TextField)]
+    fields[0].value, fields[1].value, fields[2].value = "Doupě", "drak1234", "drak1234"
+    d.actions[-1].on_click(Ev(d.actions[-1]))
+    drain(page)
+    camp = app.camp
+    app.go("pj_bestiar", pjb_book="PPP", pjb_size="Vše")
+    rows = [x for x in walk(page.views) if str(getattr(x, "data", "")).startswith("beast:")]
+    assert [r.data for r in rows] == ["beast:Zkušební drak"]
+    app.go("pj_bestiar", pjb_book="Vše", pjb_size="A")
+    rows = [x for x in walk(page.views) if str(getattr(x, "data", "")).startswith("beast:")]
+    assert [r.data for r in rows] == ["beast:Zkušební skřet"]
+    rows[0].on_click(Ev(rows[0]))
+    dlg = page.dialogs[-1]
+    texts = " ".join(str(getattr(x, "value", "")) for x in walk(dlg))
+    assert "PPZ PJ 999" in texts and "humanoid: A, B, C" in texts
+    fight = next(a for a in dlg.actions if getattr(a, "content", None) is not None and "Do souboje" in str(
+        getattr(a.content, "value", a.content)))
+    fight.on_click(Ev(fight))
+    drain(page)
+    mon = next(x for x in camp["combat"]["order"] if x["kind"] == "monster")
+    assert (mon["uc"], mon["dmg"], mon["oc"], mon["xp"]) == (3, 1, 3, 10) and 2 <= mon["hp"] <= 9
+    # upravit kopii → Moje nestvůry
+    own = pj._to_own(camp, app.pj_content["bestiar"]["drd"][1])
+    assert own["uc"] == 16 and own["dmg"] == 2 and own["oc"] == 16 and own["xp"] == 12500 and own["_new"]
