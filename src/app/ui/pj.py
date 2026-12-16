@@ -1276,6 +1276,9 @@ def pj_nastroje(app):
              ("CASTLE_OUTLINED", "Panství a armády", "daně, hrady, bitvy", "FÁZE 9", None),
              ("DOOR_FRONT_DOOR_OUTLINED", "Postřeh a dveře", "nápadnost, zvuky, dveře, náskok", "PŘÍRUČKA PJ",
               lambda e: perception_help(app, camp))]
+    if camp["system"] == "dh":
+        tiles.append(("SHIELD_MOON_OUTLINED", "Dračí hlídka", "pasti, vichry many, situace v boji", "PRAVIDLA DH",
+                      lambda e: app.go("pj_dh")))
     if camp["system"] == "drd":
         tiles.append(("SCHOOL_OUTLINED", "Povolání", "odhad soupeře, lektvary, svitky, šperky", "PŘÍRUČKA PJ",
                       lambda e: app.go("pj_povolani")))

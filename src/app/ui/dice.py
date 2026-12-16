@@ -177,11 +177,23 @@ def _weapon_tab(app, exploding: bool) -> list[ft.Control]:
     pen, why = model.combat_penalty(c)
     die = "6+" if exploding else "6"
 
+    if is_dh:
+        from . import dh_ui
+        s_uc, s_oc, s_dmg, s_names, s_trick = dh_ui.combat_state(app, c)
+    else:
+        s_uc = s_oc = s_dmg = 0
+        s_names, s_trick = [], None
+
     def attack(e):
         rolls = open_d6() if exploding else [d(6)]
-        total = uc + sum(rolls) + pen
+        total = uc + sum(rolls) + pen + s_uc
+        extra = ""
+        if is_dh:
+            extra = (f" {fmt(s_uc)} ({', '.join(s_names)})" if s_names else "") + \
+                    (f" · zranění +{s_dmg}" if s_dmg else "") + dh_ui.pay_trick(app, c, s_trick) + \
+                    (dh_ui.crit_text(rolls) if exploding else "")
         _push(app, f"Útok · {w['name']}", total, f"ÚČ {uc} + {'k6+' if exploding else 'k6'} ({roll_expr(rolls)})" +
-              (f" {fmt(pen)} ({', '.join(why)})" if pen else ""), l.hi, die=die)
+              (f" {fmt(pen)} ({', '.join(why)})" if pen else "") + extra, l.hi, die=die)
 
     spent = bool(app.ui.get("def_spent")) and not is_dh
     parts = defense_parts(c, w, spent)
@@ -199,9 +211,14 @@ def _weapon_tab(app, exploding: bool) -> list[ft.Control]:
 
     def defend(e):
         rolls = open_d6() if exploding else [d(6)]
-        val = total + sum(rolls) + pen
+        val = total + sum(rolls) + pen + s_oc
+        extra = ""
+        if is_dh:
+            extra = (f" {fmt(s_oc)} ({', '.join(s_names)})" if s_names and s_oc else "") + dh_ui.pay_trick(app, c, s_trick)
+            if exploding and sum(1 for x in rolls if x == 6) >= 2:
+                extra += " · KRITICKÁ OBRANA – útočník může utrpět vážné zranění (PJ)"
         _push(app, "Obrana", val, f"OČ {total} + {'k6+' if exploding else 'k6'} ({roll_expr(rolls)})" +
-              (f" {fmt(pen)} ({', '.join(why)})" if pen else ""), l.hi, die=die)
+              (f" {fmt(pen)} ({', '.join(why)})" if pen else "") + extra, l.hi, die=die)
 
     checks = []
     for p in parts:
@@ -247,6 +264,7 @@ def _weapon_tab(app, exploding: bool) -> list[ft.Control]:
             app.refresh()
         out.insert(1 + len(rows), ft.Switch(label="Šestka se hází znovu (k6+)", value=exploding, active_color=l.hi,
                                             on_change=toggle_x))
+        out += dh_ui.combat_controls(app, c)
     return out
 
 
@@ -257,7 +275,7 @@ def kostky(app):
     k = app.kit
     l = app.look
     is_dh = c["system"] == "dh"
-    tabs = ["Dovednost", "Souboj", "Volný hod"] if is_dh else ["Kostky", "Souboj", "Schopnost", "Past", "Postřeh"]
+    tabs = ["Dovednost", "Souboj", "Průzkum", "Volný hod"] if is_dh else ["Kostky", "Souboj", "Schopnost", "Past", "Postřeh"]
     tab = app.ui.get("dice_tab")
     if tab not in tabs:
         tab = tabs[0]
@@ -349,6 +367,10 @@ def kostky(app):
 
     elif tab == "Postřeh":
         body += _perception_tab(app)
+
+    elif tab == "Průzkum":
+        from . import dh_ui
+        body += dh_ui.explore_tab(app)
 
     else:
         r = model.rules(c["system"])

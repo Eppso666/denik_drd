@@ -50,6 +50,9 @@ PARENTS: dict[str, str | None] = {
     "kouzla": "postava",
     "obor": "postava",
     "alchymie": "postava",
+    "dh_povolani": "postava",
+    "dh_kouzla": "postava",
+    "dh_alchymie": "postava",
     "druzina": "postava",
     "katalog": "batoh",
     # Pán jeskyně (Stůl PJ) – kořeny se spodní navigací PJ, zpět vede do Doupěte
@@ -63,6 +66,7 @@ PARENTS: dict[str, str | None] = {
     "pj_cas": "pj_nastroje",
     "pj_pasti": "pj_nastroje",
     "pj_poklady": "pj_nastroje",
+    "pj_dh": "pj_nastroje",
 }
 PJ_ROOTS = ("pj_kampan", "pj_souboj", "pj_bestiar", "pj_nastroje", "pj_poznamky")
 COMMON = ("uvod", "start", "doupe", "generator")  # společné obrazovky v neutrálním vzhledu

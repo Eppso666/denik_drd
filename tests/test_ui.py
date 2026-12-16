@@ -1439,3 +1439,113 @@ def test_dh_spolecnici(make_app):
     app.go("postava")
     texts = " ".join(str(getattr(x, "value", "")) for x in walk(page.views))
     assert "Medvěd" in texts and "7/+2 drápy" in texts or "7/+2" in texts
+
+
+@pytest.mark.parametrize("cls", ["Válečník", "Hraničář", "Alchymista", "Kouzelník", "Zloděj", "Klerik"])
+def test_dh_povolani_obrazovky(make_app, cls):
+    """DH: schopnosti povolání, kouzla/prosby, alchymie, průzkum – všechno se postaví a odklikne."""
+    from app.rules import dh_povolani as pov
+    from app.ui import dh_ui
+    app, page = make_app()
+    c = model.create_character("dh", "Hrdina", "Člověk", cls, [12, 14, 12, 14, 14])
+    c["level"] = 7
+    app.add_character(c)
+    app.open_character(c["id"])
+    drain(page)
+    # profesní dovednosti povolání se doplní na 3. stupni
+    app.go("postava")
+    for name, _a in pov.PROF_SKILLS.get(cls, []):
+        assert any(s["name"] == name and s["level"] == 3 for s in c["skills"]), name
+    # zvol schopnosti pro specializaci
+    spec = next(s for s in pov.specs_for(cls, []))
+    c["dh_abilities"] = list(spec["reqs"])
+    dh_ui.ensure_prof(c)
+    assert pov.specs_for(cls, c["dh_abilities"])[[s["name"] for s in pov.specs_for(cls, [])].index(spec["name"])]["ok"]
+    screens = ["postava", "dh_povolani", "kostky"]
+    if cls in ("Kouzelník", "Hraničář", "Klerik"):
+        screens.append("dh_kouzla")
+    if cls == "Alchymista":
+        screens.append("dh_alchymie")
+    for s in screens:
+        app.active = c["id"]
+        app.go(s)
+        assert page.views, s
+        assert click_everything(app, page, rounds=1) > 0, s
+    for tab in ("Souboj", "Průzkum"):
+        app.go("kostky", dice_tab=tab)
+        assert click_everything(app, page, rounds=1) > 0, tab
+
+
+def test_dh_mechaniky_pravidla():
+    from app.rules import dh_kouzla as kz, dh_mechaniky as m, dh_povolani as pov
+    assert [m.fall_dice(h) for h in (2, 3, 4, 5, 8, 10, 16)] == [0, 1, 1, 3, 6, 10, 28]
+    assert m.fall_dice(6, planned=True) == 1
+    assert m.crit_dice(1) == 0 and m.crit_dice(3) == 2 and m.crit_dice(3, 2) == 0
+    assert m.bleed_tick(5, 7) == 7 and m.bleed_tick(0, 7) == 2
+    assert m.situation_mods({"zaloha", "kryt_pul"}, 5)[:2] == (5, 0)
+    assert m.travel_speed("Na koni – cval", "Hory") is None and m.travel_speed("Pěšky – běžně", "Bažiny") == 1.5
+    assert m.fatigue_cost(1, True, hungry=True, heavy_armor=True, load_multiple=1) == 10
+    assert pov.trick_limit(1) == 2 and pov.picks_allowed(1) == 0
+    assert len(pov.SPECS) == 18 and all(c in pov.A for c in ("Zloděj", "Klerik"))
+    assert kz.mana_number("3 + úroveň cíle") == 3 and kz.mana_number("X") is None
+    assert {s["cls"] for s in kz.S} == {"Kouzelník", "Hraničář", "Klerik"}
+    # každé kouzlo z oborových schopností je v seznamu kouzel
+    names = {s["name"] for s in kz.S}
+    for school, spells in pov.MAGIC_SCHOOLS.items():
+        for n in spells:
+            assert n in names, (school, n)
+
+
+def test_dh_souboj_trik_a_krvaceni(make_app):
+    from app.ui import dh_ui
+    app, page = make_app()
+    c = model.create_character("dh", "Baldur", "Trpaslík", "Válečník", [18, 12, 16, 8, 8])
+    c["dh_tricks"] = ["Zuřivý útok"]
+    c["mana"] = 5
+    app.add_character(c)
+    app.open_character(c["id"])
+    app.go("kostky", dice_tab="Souboj", dh_trick="Zuřivý útok", dh_sit=["zaloha"])
+    uc, oc, dmg, names, t = dh_ui.combat_state(app, c)
+    assert uc == 8 and t["name"] == "Zuřivý útok"
+    btn = next(x for x in walk(page.views) if getattr(x, "on_click", None)
+               and any(str(getattr(y, "value", "")).startswith("Hodit útok") for y in walk(x)))
+    btn.on_click(Ev(btn))
+    drain(page)
+    assert c["mana"] == 3 and "Zuřivý útok" in app.ui["dice_last"]["detail"]
+    c["bleed"] = 4
+    c["hp"] = 10
+    app.go("postava")
+    tick = next(x for x in walk(page.views) if getattr(x, "on_click", None)
+                and any(str(getattr(y, "value", "")) == "Další kolo" for y in walk(x)))
+    tick.on_click(Ev(tick))
+    drain(page)
+    assert c["hp"] == 6
+
+
+def test_pj_dh_nastroje(make_app):
+    from app.ui import start as st
+    app, page = make_app()
+    app.go("doupe")
+    st.new_campaign_dialog(app)
+    dlg = page.dialogs[-1]
+    f = [x for x in walk(dlg) if isinstance(x, ft.TextField)]
+    f[0].value, f[1].value, f[2].value = "Hlídka", "drak1234", "drak1234"
+    dlg.actions[-1].on_click(Ev(dlg.actions[-1]))
+    drain(page)
+    camp = app.camp
+    camp["system"] = "dh"
+    camp["members"] = [{"user_id": "u1", "role": "player", "snapshot": {"name": "Rel"}}]
+    camp["sheets"] = {"u1": {"name": "Rel", "attrs": [10, 14, 12, 12, 10], "hp": 20, "hp_max": 20}}
+    app.go("pj_nastroje")
+    tile = next(x for x in walk(page.views) if getattr(x, "on_click", None)
+                and any(str(getattr(y, "value", "")) == "Dračí hlídka" for y in walk(x)))
+    tile.on_click(Ev(tile))
+    drain(page)
+    assert app.screen == "pj_dh"
+    for label in ("Hodit sílu vichru (k10)", "Hodit"):
+        b = next(x for x in walk(page.views) if getattr(x, "on_click", None)
+                 and any(str(getattr(y, "value", "")) == label for y in walk(x)))
+        b.on_click(Ev(b))
+        drain(page)
+    assert app.ui.get("dh_storm") and "Rel" in (app.ui.get("dh_trap_res") or {})
+    assert click_everything(app, page, rounds=1) > 0

@@ -1,7 +1,7 @@
 """Rozcestník obrazovek."""
 from __future__ import annotations
 
-from . import catalog, character, dice, druzina, inventory, journal, magic, pj, pj_experti, pj_nastroje, pj_povolani, start
+from . import catalog, character, dh_ui, dice, druzina, inventory, journal, magic, pj, pj_experti, pj_nastroje, pj_povolani, start
 
 BUILDERS = {
     "uvod": start.uvod,
@@ -17,6 +17,10 @@ BUILDERS = {
     "kouzla": magic.kouzla,
     "obor": magic.obor,
     "alchymie": magic.alchymie,
+    "dh_povolani": dh_ui.dh_povolani,
+    "dh_kouzla": dh_ui.dh_kouzla,
+    "dh_alchymie": dh_ui.dh_alchymie,
+    "pj_dh": dh_ui.pj_dh,
     "druzina": druzina.druzina,
     "katalog": catalog.katalog,
     "pj_kampan": pj.pj_kampan,

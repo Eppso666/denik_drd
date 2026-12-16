@@ -95,6 +95,9 @@ def postava(app):
                k.button("Léčit", lambda e: change_hp(+1), primary=False, expand=1, height=44),
                k.button("Odpočinek", rest, primary=False, expand=1, height=44)]
     gauges.append(ft.Row(btn_row, spacing=8))
+    if is_dh:
+        from . import dh_ui
+        gauges += dh_ui.bleed_controls(app, c)
     if c["cls"] == "Alchymista":
         raw = int(c.get("raw", 0))
 
@@ -203,7 +206,10 @@ def postava(app):
                                   icon=ft.Icons.HISTORY_EDU),
                         k.list_card(srows) if srows else k.empty("Zatím žádné. Přidej je přes „Upravit“.")]
     class_block: list[ft.Control] = []
-    if not is_dh:
+    if is_dh:
+        from . import dh_ui
+        class_block = dh_ui.class_section(app, c)
+    else:
         branch = c.get("branch")
         pick_branch: list[ft.Control] = []
         if c["level"] >= drd_obory.ADV_LEVEL and not branch and drd_obory.BRANCHES.get(c["cls"]):
@@ -503,6 +509,9 @@ def postup(app):
                             (f" · výcvik stojí {cost} zl" if cost else ""), size=13,
                             color=l.ok if c["xp"] >= need else l.warn))
     if is_dh:
+        extra_n = " a 1 bojový trik" if c["cls"] == "Válečník" else ""
+        rows.append(k.muted(f"Nová zvláštní schopnost{extra_n} – vyber po postupu v Postava → Schopnosti povolání"
+                            + (" · od 6. úrovně i specializaci" if w["level"] >= 6 else "") + ".", size=13))
         rows.append(k.stepper(w["skill_points"], adj("skill_points", -1), adj("skill_points", +1),
                               label="Dovednostní body",
                               sub=f"+{dh.SKILL_POINTS.get(c['cls'], 3)}× úroveň podle Tabulky dovednostních bodů"))
