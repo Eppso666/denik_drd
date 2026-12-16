@@ -4,7 +4,7 @@ from __future__ import annotations
 import flet as ft
 
 from .. import model
-from ..rules import drd_obory
+from ..rules import dh, drd_obory
 from ..rules.common import d
 
 # které vlastnosti pomocníka ukázat v okénkách (zbytek v řádku pod nimi)
@@ -14,6 +14,8 @@ TILE_KEYS = [("Životy", "ŽIVOTY"), ("Životaschopnost", "ŽS"), ("Útočné č
 
 
 def kind_for(c: dict) -> str | None:
+    if c.get("system") == "dh":
+        return dh.companion_kind(c.get("cls", ""))
     if c.get("system") != "drd":
         return None
     return {"Kouzelník": "přítel", "Hraničář": "pes"}.get(c.get("cls"))
@@ -39,6 +41,9 @@ def _numeric(v: str) -> str:
 
 
 def open_picker(app, c: dict) -> None:
+    if c.get("system") == "dh":
+        dh_picker(app, c)
+        return
     k = app.kit
     l = app.look
     kind = kind_for(c)
@@ -102,6 +107,8 @@ def add_companion(app, c: dict, kind: str, name: str) -> None:
 
 
 def companion_cards(app, c: dict) -> list[ft.Control]:
+    if c.get("system") == "dh":
+        return dh_cards(app, c)
     k = app.kit
     l = app.look
     out: list[ft.Control] = []
@@ -159,3 +166,142 @@ def edit_companion(app, c: dict, comp: dict) -> None:
 
     app.form(comp["name"], fields, save, on_delete=delete)
 
+
+
+# ============================================================================================ Dračí hlídka
+DH_FIELDS = [("hp", "Životy (max. při získání)", "int"), ("hp_now", "Aktuální životy (prázdné = plné)", "text"),
+             ("size", "Velikost", "text"), ("move", "Pohyblivost", "int"), ("uc", "Útočné číslo", "text"),
+             ("zo", "Základní obrana", "text"), ("oc", "Obranné číslo", "text"), ("perc", "Postřeh", "int"),
+             ("mana", "Mana (max. při získání)", "int"), ("spells", "Počet kouzel (při získání)", "int"),
+             ("note", "Schopnosti a poznámka", "long")]
+
+
+def dh_picker(app, c: dict) -> None:
+    k = app.kit
+    l = app.look
+    kind = dh.companion_kind(c["cls"])
+    pool = dh.WIZARD_FRIENDS if kind == "přítel" else dh.ANIMAL_FRIENDS
+    owned = {x["name"] for x in c.get("companions", [])}
+
+    def pick(name):
+        def h(e):
+            app.close_dialog()
+            dh_add(app, c, kind, name)
+        return h
+
+    rows = []
+    for name, t in pool.items():
+        hp = t["hp"] if isinstance(t["hp"], int) else f"{t['hp'][0]} + 2× úroveň"
+        rows.append(k.row_item(name, f"obtížnost {t['diff']}", sub=f"životy {hp} · {t['note']}",
+                               on_click=pick(name)))
+    if kind == "zvíře":
+        rows.append(k.row_item("Jiné zvíře…", "vlastní", sub="medvěd, kůň, krkavec… – hodnoty si vyplníš sám",
+                               on_click=pick(None)))
+    note = dh.COMPANION_NOTE[kind] + f" ({dh.COMPANION_PAGE[kind]})"
+    if owned:
+        note += " Už má: " + ", ".join(sorted(owned)) + "."
+    app.page.show_dialog(ft.AlertDialog(
+        title=k.text("Zvířecí přítel" if kind == "zvíře" else "Přítel kouzelníka", size=19,
+                     weight=ft.FontWeight.BOLD, head=True),
+        bgcolor=l.card, content=ft.Container(ft.Column([k.muted(note, size=13), k.list_card(rows)], spacing=10,
+                                                       tight=True, scroll=ft.ScrollMode.AUTO), width=380),
+        actions=[ft.TextButton("Zavřít", on_click=lambda e: app.close_dialog())], scrollable=True))
+
+
+def dh_add(app, c: dict, kind: str, name: str | None) -> None:
+    if name is None:
+        tpl = dh.companion_template("zvíře", "", c["level"])
+        comp = {"id": model.new_id(), "kind": kind, "name": "Zvíře", "nick": "", "since": c["level"], "dh": tpl}
+        dh_edit(app, c, comp, new=True)
+        return
+    comp = {"id": model.new_id(), "kind": kind, "name": name, "nick": "", "since": c["level"],
+            "dh": dh.companion_template(kind, name, c["level"])}
+    c.setdefault("companions", []).append(comp)
+    model.add_history(c, "Společník", name)
+    app.save(c)
+    app.refresh()
+
+
+def dh_values(c: dict, comp: dict) -> dict:
+    """Aktuální hodnoty: uložené + růst s úrovní postavy."""
+    v = dict(comp.get("dh") or {})
+    g = dh.companion_growth(comp["kind"], comp.get("since", c["level"]), c["level"])
+    v["hp_max"] = int(v.get("hp") or 0) + g.get("hp", 0)
+    if comp["kind"] == "přítel":
+        v["mana_max"] = int(v.get("mana") or 0) + g.get("mana", 0)
+        v["spells_now"] = int(v.get("spells") or 0) + g.get("spells", 0)
+    else:
+        v["points"] = g.get("points", 0)
+        v["perc_now"] = int(v.get("perc") or 0) + g.get("perc", 0)
+    return v
+
+
+def dh_cards(app, c: dict) -> list[ft.Control]:
+    k = app.kit
+    l = app.look
+    out: list[ft.Control] = []
+    for comp in c.get("companions", []):
+        v = dh_values(c, comp)
+        hp_now = v.get("hp_now") if str(v.get("hp_now") or "").strip() else v["hp_max"]
+        tiles = [("ŽIVOTY", f"{hp_now}/{v['hp_max']}"), ("ÚČ", _numeric(v.get("uc", ""))),
+                 ("OČ", _numeric(v.get("oc", ""))),
+                 ("POSTŘEH", v.get("perc_now", v.get("perc", "")))]
+        if comp["kind"] == "přítel":
+            tiles += [("MANA", v.get("mana_max")), ("KOUZEL", v.get("spells_now"))]
+        extra = [f"Velikost {v.get('size', '?')}", f"pohyblivost {v.get('move', '?')}"]
+        if v.get("zo"):
+            extra.append(f"základní obrana {v['zo']}")
+        if v.get("uc") and "=" in str(v["uc"]):
+            extra.append(f"útok {v['uc']}")
+        title = comp["name"] + (f" „{comp['nick']}“" if comp.get("nick") else "")
+        badge = f"+{v['points']} BOD" if v.get("points") else None
+        head = ft.Row([
+            ft.Column([k.text(title, size=16, weight=ft.FontWeight.BOLD, head=True),
+                       k.muted(("zvířecí přítel" if comp["kind"] == "zvíře" else "přítel kouzelníka")
+                               + f" · od {comp.get('since', c['level'])}. úrovně", size=12)], spacing=2, expand=True),
+            *([k.badge(badge)] if badge else []),
+            ft.IconButton(ft.Icons.EDIT_OUTLINED, icon_color=l.muted, tooltip="Upravit",
+                          on_click=lambda e, comp=comp: dh_edit(app, c, comp)),
+        ], vertical_alignment=ft.CrossAxisAlignment.START)
+        body = [head, ft.Row([ft.Container(k.stat(a, b), width=72) for a, b in tiles], spacing=6, wrap=True,
+                             run_spacing=6), k.muted(" · ".join(extra), size=12)]
+        if v.get("points"):
+            body.append(k.muted(f"Za společné úrovně: {v['points']} bod(y) na ÚČ nebo základní obranu – zapiš "
+                                "v Upravit.", size=12))
+        if v.get("note"):
+            body.append(k.muted(v["note"], size=12, italic=True))
+        out.append(k.card(ft.Column(body, spacing=8)))
+    return out
+
+
+def dh_edit(app, c: dict, comp: dict, new: bool = False) -> None:
+    v = comp.setdefault("dh", {})
+    fields = [("name", "Druh zvířete", comp["name"], "text"), ("nick", "Jméno (volitelné)", comp.get("nick", ""), "text"),
+              ("since", "U pána od úrovně", comp.get("since", c["level"]), "int")]
+    for key, label, kind in DH_FIELDS:
+        if key in ("mana", "spells") and comp["kind"] != "přítel":
+            continue
+        val = v.get(key, 0 if kind == "int" else "")
+        fields.append((key, label, val if val is not None else "", kind))
+    fields.append(("info", "", "Hodnoty jsou při získání; životy, mana, kouzla a postřeh se s úrovní dopočítají "
+                               "samy. " + dh.COMPANION_PAGE[comp["kind"]], "info"))
+
+    def save(vals):
+        comp["name"] = (vals.get("name") or comp["name"]).strip() or comp["name"]
+        comp["nick"] = (vals.get("nick") or "").strip()
+        comp["since"] = max(1, int(vals.get("since") or 1))
+        for key, _label, kind in DH_FIELDS:
+            if key in vals:
+                v[key] = int(vals[key] or 0) if kind == "int" else str(vals[key] or "").strip()
+        if new:
+            c.setdefault("companions", []).append(comp)
+            model.add_history(c, "Společník", comp["name"])
+        app.save(c)
+        app.refresh()
+
+    def delete():
+        c["companions"].remove(comp)
+        app.save(c)
+        app.refresh()
+
+    app.form(comp["name"] if not new else "Nové zvíře", fields, save, on_delete=None if new else delete)

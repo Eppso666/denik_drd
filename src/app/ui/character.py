@@ -224,7 +224,7 @@ def postava(app):
     spell_block = magic.spells_section(app, c)
     if c.get("active") or model.uses_mana(c):
         spell_block += magic.active_section(app, c)
-    pets = comp_ui.companion_cards(app, c) if not is_dh else []
+    pets = comp_ui.companion_cards(app, c)
     pal = (k.link("Společník", lambda e: comp_ui.open_picker(app, c)) if comp_ui.kind_for(c) else None)
 
     controls = [

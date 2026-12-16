@@ -1399,3 +1399,43 @@ def test_dh_dovednosti_pevne_a_vyber(make_app):
     rows[0].on_click(Ev(rows[0]))
     drain(page)
     assert c["skill_points"] == 2 and any(s["name"] == "Plavání" and s["level"] == 1 for s in c["skills"])
+
+
+def test_dh_spolecnici(make_app):
+    from app.rules import dh
+    from app.ui import companions as cu
+    t = dh.companion_template("přítel", "Krysa", 3)
+    assert t["hp"] == 11 and t["mana"] == 8 and t["spells"] == 5
+    assert dh.companion_growth("zvíře", 2, 8) == {"hp": 18, "points": 2, "perc": 2}
+    app, page = make_app()
+    c = model.create_character("dh", "Rel", "Elf", "Hraničář", [10, 14, 12, 12, 10])
+    app.add_character(c)
+    app.open_character(c["id"])
+    app.go("postava")
+    link = next(x for x in walk(page.views) if getattr(x, "on_click", None)
+                and any(str(getattr(y, "value", "")) == "Společník" for y in walk(x)))
+    link.on_click(Ev(link))
+    dlg = page.dialogs[-1]
+    vlk = next(x for x in walk(dlg) if getattr(x, "on_click", None)
+               and any(str(getattr(y, "value", "")) == "Vlk" for y in walk(x)))
+    vlk.on_click(Ev(vlk))
+    drain(page)
+    comp = c["companions"][0]
+    assert comp["name"] == "Vlk" and comp["dh"]["hp"] == 15
+    c["level"] = 4
+    v = cu.dh_values(c, comp)
+    assert v["hp_max"] == 24 and v["points"] == 1
+    # jiné zvíře – plně editovatelné
+    cu.dh_add(app, c, "zvíře", None)
+    form = page.dialogs[-1]
+    tf = {getattr(x, "label", None): x for x in walk(form) if isinstance(x, ft.TextField)}
+    tf["Druh zvířete"].value = "Medvěd"
+    tf["Životy (max. při získání)"].value = "30"
+    tf["Útočné číslo"].value = "(3+4/+2) = 7/+2 drápy"
+    form.actions[-1].on_click(Ev(form.actions[-1]))
+    drain(page)
+    bear = c["companions"][1]
+    assert bear["name"] == "Medvěd" and bear["dh"]["hp"] == 30 and bear["dh"]["uc"].startswith("(3+4")
+    app.go("postava")
+    texts = " ".join(str(getattr(x, "value", "")) for x in walk(page.views))
+    assert "Medvěd" in texts and "7/+2 drápy" in texts or "7/+2" in texts

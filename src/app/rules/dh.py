@@ -301,3 +301,61 @@ def movement(race: str, attrs: list[int], load_ratio: float = 0) -> int:
     base = RACE_MOVE.get(race, 30) + bonus(attrs[1])
     over = max(0, math.ceil(load_ratio) - 1) if load_ratio > 1 else 0
     return max(0, math.ceil(base * max(0.0, 1 - 0.25 * over)))
+
+
+# --- Společníci (DH: zvířecí přítel hraničáře s. 60–61, přítel kouzelníka s. 104–105) --------------------------
+# Hodnoty: obtížnost ochočení / vyvolání, životy, velikost, pohyblivost, ÚČ, základní obrana, OČ, postřeh.
+# U přítele kouzelníka „L“ v životech, maně a kouzlech = úroveň kouzelníka (vzorec z tabulky).
+ANIMAL_FRIENDS = {
+    "Pes": {"diff": 5, "hp": 13, "size": "A", "move": 45, "uc": "(1+4/+1) = 5/+1 zuby", "zo": "(1+1) = 2 srst",
+            "oc": "(1+1+3) = 5", "perc": 5, "note": "Stopař a hlídač: Výhoda +5 ke stopování; varuje na 40 sáhů."},
+    "Vlk": {"diff": 9, "hp": 15, "size": "A", "move": 45, "uc": "(2+4/+1) = 6/+1 zuby", "zo": "(2+1) = 3 srst",
+            "oc": "(2+1+3) = 6", "perc": 3, "note": "Lovec a bojovník: Výhoda +5 k lovu; těžko se ochočuje."},
+    "Sokol": {"diff": 7, "hp": 10, "size": "A1", "move": 70, "uc": "(0+3/+2) = 3/+2 spáry", "zo": "(4+0) = 4 peří",
+              "oc": "(4+0+3) = 7", "perc": 8, "note": "Orientace: Výhoda +5; předsunutá hlídka, vidí z výšky."},
+}
+WIZARD_FRIENDS = {
+    "Krysa": {"diff": 10, "hp": (5, 2), "size": "A0", "move": 30, "mana": (5, 1), "spells": (2, 1),
+              "uc": "(−3+3/+1) = 0/+1 zuby", "zo": "(5+0) = 5 srst", "oc": "(5+0+3) = 8", "perc": 3,
+              "note": "Malá a rychlá, pronikne kamkoli, skvěle plave; o jídlo se postará sama."},
+    "Kočka": {"diff": 11, "hp": (9, 2), "size": "A1", "move": 30, "mana": (4, 1), "spells": (2, 1),
+              "uc": "(−1+3/+0) = 2/+0 zuby", "zo": "(4+0) = 4 srst", "oc": "(4+0+3) = 7", "perc": 5,
+              "note": "Vidí ve tmě; samotu snáší lépe – bez pána vydrží dvakrát déle."},
+    "Sova": {"diff": 12, "hp": (7, 2), "size": "A1", "move": 60, "mana": (6, 1), "spells": (3, 1),
+             "uc": "(−2+3/+2) = 1/+2 spáry", "zo": "(3+0) = 3 peří", "oc": "(3+0+3) = 6", "perc": 7,
+             "note": "Skvělý zrak a sluch, nejvíc many a kouzel; přes den spí."},
+}
+COMPANION_PAGE = {"zvíře": "DH s. 60–61", "přítel": "DH s. 104–105"}
+COMPANION_NOTE = {
+    "zvíře": ("Zvířecího přítele získá hraničář volitelnou schopností Ochočování. Může to být jakékoli zvíře – pes, vlk "
+              "a sokol jsou nejčastější, jiné si zapiš sám. S každou úrovní, kterou postava se zvířetem získá, +3 k "
+              "maximu životů; každá třetí taková úroveň dá 1 bod na ÚČ nebo základní obranu (a s ní OČ) a +1 postřeh."),
+    "přítel": ("Přítele povolá kouzelník rituálem Vyvolání přítele. Životy, mana a počet kouzel rostou s úrovní "
+               "kouzelníka (+2 životy, +1 mana a jedno kouzlo za každou úroveň spolu). Kouzlí myšlenkou, sdílí kouzla, "
+               "která kouzelník umí. Když zahyne, kouzelník už tvora stejného druhu nepovolá."),
+}
+
+
+def companion_kind(cls: str) -> str | None:
+    return {"Hraničář": "zvíře", "Kouzelník": "přítel"}.get(cls)
+
+
+def companion_template(kind: str, name: str, level: int) -> dict:
+    """Výchozí hodnoty společníka podle tabulky (u přítele kouzelníka dopočítané pro úroveň)."""
+    if kind == "přítel":
+        t = WIZARD_FRIENDS[name]
+        return {"hp": t["hp"][0] + t["hp"][1] * level, "mana": t["mana"][0] + t["mana"][1] * level,
+                "spells": t["spells"][0] + t["spells"][1] * level, "size": t["size"], "move": t["move"],
+                "uc": t["uc"], "zo": t["zo"], "oc": t["oc"], "perc": t["perc"], "diff": t["diff"], "note": t["note"]}
+    t = ANIMAL_FRIENDS.get(name)
+    if not t:
+        return {"hp": 10, "size": "A", "move": 30, "uc": "", "zo": "", "oc": "", "perc": 3, "diff": 7, "note": ""}
+    return {k: t[k] for k in ("hp", "size", "move", "uc", "zo", "oc", "perc", "diff", "note")}
+
+
+def companion_growth(kind: str, since: int, level: int) -> dict:
+    """Co přibylo od chvíle, kdy je společník s postavou (pro zobrazení)."""
+    n = max(0, int(level) - int(since))
+    if kind == "přítel":
+        return {"hp": 2 * n, "mana": n, "spells": n}
+    return {"hp": 3 * n, "points": n // 3, "perc": n // 3}
