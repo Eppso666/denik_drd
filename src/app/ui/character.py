@@ -740,6 +740,7 @@ def dovednosti(app):
                                                                       dice_skill=s["name"]))))
         info = (f"Dovednostní body: {c.get('skill_points', 0)}. Za 1 bod se naučíš novou dovednost na 1. stupeň. "
                 "Hod: 1k10 + oprava vlastnosti + stupeň musí překonat obtížnost.")
+        pick = _skill_picker(app, c)
     else:
         for a in c["abilities"]:
             rows.append(k.row_item(
@@ -753,11 +754,50 @@ def dovednosti(app):
     controls = [
         k.card(k.muted(info, size=14)),
         k.list_card(rows) if rows else k.empty("Zatím prázdné."),
+        *(pick if is_dh else []),
     ]
     fab = ft.FloatingActionButton(icon=ft.Icons.ADD, bgcolor=l.accent, foreground_color=l.on_accent,
                                   on_click=lambda e: (edit_skill(app, None) if is_dh else edit_ability(app, None)),
                                   tooltip="Přidat")
     return Screen("Dovednosti" if is_dh else "Schopnosti", [column(controls)], fab=fab)
+
+
+def _skill_picker(app, c: dict) -> list[ft.Control]:
+    """DH: nabídka dovedností za dovednostní body – nejdřív doporučené pro povolání (DH s. 32), pak ostatní."""
+    k = app.kit
+    l = app.look
+    pts = int(c.get("skill_points", 0) or 0)
+    if pts <= 0:
+        return []
+    owned = {s["name"] for s in c["skills"]}
+    rec = [n for n in dh.recommended_skills(c["cls"]) if n not in owned]
+    other = [n for n in dh.SKILLS if n not in owned and n not in rec]
+
+    def learn(name):
+        def h(e):
+            if int(c.get("skill_points", 0) or 0) <= 0:
+                return
+            c["skills"].append({"name": name, "attr": dh.SKILLS.get(name, "OBR"), "level": 1, "kind": "Obecná"})
+            c["skill_points"] -= 1
+            model.add_history(c, "Dovednost", f"{name} (1. stupeň)")
+            app.save(c)
+            app.refresh()
+        return h
+
+    def row(name, recommended):
+        return k.row_item(name, dh.SKILLS.get(name, "OBR"), sub="doporučeno pro povolání" if recommended else None,
+                          badge="DOPORUČENO" if recommended else None, on_click=learn(name),
+                          trailing=ft.Icon(ft.Icons.ADD_CIRCLE_OUTLINE, color=l.hi))
+
+    out: list[ft.Control] = [k.section(f"Vyber dovednost · zbývá {pts} {'bod' if pts == 1 else 'body' if pts < 5 else 'bodů'}",
+                                       icon=ft.Icons.SCHOOL_OUTLINED)]
+    if rec:
+        out.append(k.list_card([row(n, True) for n in rec]))
+    if other:
+        out.append(k.list_card([row(n, False) for n in other]))
+    out.append(k.muted("Klepnutím se dovednost naučíš na 1. stupeň za 1 bod. Body můžeš nechat i na další úroveň.",
+                       size=12))
+    return out
 
 
 def edit_skill(app, s: dict | None) -> None:

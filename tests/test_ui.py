@@ -1378,3 +1378,24 @@ def test_faze8_nastroje_pj(make_app):
     save.on_click(Ev(save))
     drain(page)
     assert camp["sheets"]["u1"]["attrs"][0] == 17
+
+
+def test_dh_dovednosti_pevne_a_vyber(make_app):
+    from app.rules import dh, drd_vybava
+    torch = next(g for g in drd_vybava.GEAR if g[0].startswith("Pochod"))
+    assert torch[0] == "Pochodeň" and torch[1] == 10 and torch[2] == "1 md"
+    c = model.create_character("dh", "Rel", "Elf", "Hraničář", [10, 14, 12, 12, 10])
+    assert [(s["name"], s["level"]) for s in c["skills"]] == [("Přežití v přírodě", 3), ("První pomoc", 3),
+                                                              ("Znalost přírody", 3)]
+    assert c["skill_points"] == 3
+    assert model.create_character("dh", "Ota", "Člověk", "Válečník", [12, 12, 12, 10, 10])["skill_points"] == 5
+    assert dh.recommended_skills("Hraničář") == ["Jízda na zvířeti", "Plavání", "Zpracování zvěře"]
+    app, page = make_app()
+    app.add_character(c)
+    app.open_character(c["id"])
+    app.go("dovednosti")
+    rows = [x for x in walk(page.views) if getattr(x, "on_click", None)
+            and any(str(getattr(y, "value", "")) == "Plavání" for y in walk(x))]
+    rows[0].on_click(Ev(rows[0]))
+    drain(page)
+    assert c["skill_points"] == 2 and any(s["name"] == "Plavání" and s["level"] == 1 for s in c["skills"])

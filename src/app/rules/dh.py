@@ -91,6 +91,19 @@ START_SKILLS: dict[str, list[tuple[str, int]]] = {
     "Klerik": [("Čtení a psaní", 3), ("Teologie", 3), ("Vůle", 3), ("První pomoc", 1), ("Cizí jazyky", 1), ("Historie", 1)],
 }
 
+START_SKILL_POINTS = 3  # DH s. 32: tři dovednostní body na začátku (člověk +2 za Všestrannost)
+
+
+def start_fixed_skills(cls: str) -> list[tuple[str, int]]:
+    """Tři blízké dovednosti povolání na 3. stupni – postava je má pevně od začátku (DH s. 32)."""
+    return [x for x in START_SKILLS.get(cls, []) if x[1] == 3]
+
+
+def recommended_skills(cls: str) -> list[str]:
+    """Doporučené volitelné dovednosti (v tabulce stupeň 1) – hráč si je může koupit za dovednostní body."""
+    return [n for n, lvl in START_SKILLS.get(cls, []) if lvl == 1]
+
+
 ADVANTAGE = 5  # Výhoda +5 / Nevýhoda −5
 
 

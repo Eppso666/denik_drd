@@ -115,7 +115,7 @@ GEAR = [
     ("Měch na vodu", 5, "1 st 5 md", "prázdný; plný 25 mn, voda na den", G_GEAR),
     ("Flakónek", 3, "4 st", "prázdný; plný 5 mn", G_GEAR),
     ("Láhev (½ čtvrtky)", 5, "1 st", "prázdná; plná 15 mn", G_GEAR),
-    ("Pochodně (6 ks)", 60, "6 md", "svítí 6 sáhů, vydrží 3 směny", G_GEAR),
+    ("Pochodeň", 10, "1 md", "svítí 6 sáhů, vydrží 3 směny; ceník: 6 ks za 6 md / 60 mn", G_GEAR),
     ("Lucerna obyčejná", 24, "3 st 5 md", "svítí 8 sáhů", G_GEAR),
     ("Lucerna s okenicemi", 35, "1 zl 5 st", "svítí 8 sáhů, lze zaclonit", G_GEAR),
     ("Olej (½ čtvrtky)", 10, "3 st 2 md", "do lucerny na 4 hodiny, nebo jako zbraň", G_GEAR),

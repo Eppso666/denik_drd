@@ -59,12 +59,10 @@ def create_character(system: str, name: str, race: str, cls: str, attrs: list[in
         c["items"].append(item(wname, "Zbraň", equipped=True, attack=att, damage=dmg, defense=wdef, ranged=ranged, weight=2))
         if armor:
             c["items"].append(item(armor[0], "Zbroj", equipped=True, quality=armor[1], weight=6))
-        for sname, lvl in dh.START_SKILLS[cls]:
-            c["skills"].append({"name": sname, "attr": dh.SKILLS.get(sname, "OBR"), "level": lvl, "kind": "Blízká" if lvl == 3 else "Obecná"})
-        if race == "Člověk":
-            c["skill_points"] = 2  # rodová schopnost Všestrannost
-        else:
-            c["skill_points"] = 0
+        for sname, lvl in dh.start_fixed_skills(cls):
+            c["skills"].append({"name": sname, "attr": dh.SKILLS.get(sname, "OBR"), "level": lvl, "kind": "Blízká"})
+        # 3 dovednostní body na volitelné dovednosti (člověk +2 za rodovou schopnost Všestrannost), DH s. 32
+        c["skill_points"] = dh.START_SKILL_POINTS + (2 if race == "Člověk" else 0)
         c["capacity"] = float(dh_vybava.carry_capacity(dh.bonus(attrs[0])))
         c["fatigue"] = 0
         table = dh.class_mana(cls, 1, attrs)
