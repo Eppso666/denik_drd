@@ -63,7 +63,7 @@ def spells_section(app, c: dict) -> list[ft.Control]:
     k = app.kit
     known = [drd_kouzla.SPELL_BY_NAME[n] for n in c.get("spells", []) if n in drd_kouzla.SPELL_BY_NAME]
     lim = spell_limit(c)
-    rows = [k.row_item(s["name"], s["school"], sub=spell_sub(s), badge=s["source"] if s["source"] == "PPP" else None,
+    rows = [k.row_item(s["name"], sub=spell_sub(s), badge=s["source"] if s["source"] == "PPP" else None,
                        on_click=lambda e, s=s: spell_detail(app, c, s, known=True))
             for s in known]
     chance = drd_kouzla.success_chance(c["attrs"][3])
@@ -124,7 +124,7 @@ def kouzla(app):
         rows.append(ft.Container(ft.Row([
             ft.Column([
                 ft.Row([k.text(s["name"], size=15, weight=ft.FontWeight.W_600, color=l.muted if too_much else None),
-                        k.badge(s["source"]), k.muted(s["school"], size=12)], spacing=6, wrap=True),
+                        k.badge(s["source"])], spacing=6, wrap=True),
                 k.muted(sub, size=12, max_lines=3),
             ], spacing=2, expand=True),
             ft.IconButton(ft.Icons.INFO_OUTLINE, icon_color=l.muted, tooltip="Podrobnosti",
