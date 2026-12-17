@@ -62,7 +62,8 @@ def postava(app):
 
     def change_mana(sign: int):
         def save(v):
-            c["mana"] = max(0, min(c["mana_max"], c["mana"] + sign * int(v["n"])))
+            nv = c["mana"] + sign * int(v["n"])
+            c["mana"] = max(0, nv if model.mana_uncapped(c) else min(c["mana_max"], nv))
             app.save(c)
             app.refresh()
         app.form(f"{c.get('mana_name') or 'Mana'}: {'utratit' if sign < 0 else 'doplnit'}",
@@ -112,7 +113,12 @@ def postava(app):
                               k.text(st[0], size=13, weight=ft.FontWeight.W_600, color=getattr(l, st[1]))],
                              spacing=6))
     if show_mana:
-        gauges.append(k.gauge(c.get("mana_name") or "Mana", c["mana"], c["mana_max"], l.mana))
+        if model.mana_uncapped(c):
+            gauges.append(k.gauge(c.get("mana_name") or "Adrenalin", c["mana"], None, l.mana,
+                                  extra="bez maxima · +1 za každé kolo boje, po boji 1 za kolo vyprchá · "
+                                        "léčba: 1 adrenalin = 2 životy"))
+        else:
+            gauges.append(k.gauge(c.get("mana_name") or "Mana", c["mana"], c["mana_max"], l.mana))
     mana_word = c.get("mana_name") or "Mana"
 
     def ibtn(icons: list, tip: str, handler, data: str) -> ft.Control:
@@ -495,7 +501,8 @@ def edit_character(app) -> None:
     def save(v):
         c.update(v)
         c["hp"] = min(c["hp"], c["hp_max"])
-        c["mana"] = min(c["mana"], c["mana_max"])
+        if not model.mana_uncapped(c):
+            c["mana"] = min(c["mana"], c["mana_max"])
         app.save(c)
         app.refresh()
     app.form("Upravit postavu", fields, save)
@@ -781,7 +788,8 @@ def postup(app):
         c["hp_max"] = w["hp_max"]
         c["hp"] = max(-99, min(c["hp_max"], c["hp"] + max(0, gain)))
         c["mana_max"] = w["mana_max"]
-        c["mana"] = min(c["mana"], c["mana_max"])
+        if not model.mana_uncapped(c):
+            c["mana"] = min(c["mana"], c["mana_max"])
         c["attrs"] = list(w["attrs"])
         c["xp_next"] = model.xp_next(c) or c.get("xp_next", 0)
         if is_dh:

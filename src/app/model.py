@@ -106,6 +106,11 @@ def create_character(system: str, name: str, race: str, cls: str, attrs: list[in
     return c
 
 
+def mana_uncapped(c: dict) -> bool:
+    """Adrenalin válečníka DH nemá maximum – roste o 1 za každé kolo boje (DH s. 38)."""
+    return c.get("system") == "dh" and c.get("cls") == "Válečník"
+
+
 def uses_mana(c: dict) -> bool:
     """Postava, která kouzlí za magenergii / manu (ukazatel se zobrazí i při nule)."""
     if c.get("system") == "drd":

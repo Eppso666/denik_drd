@@ -265,9 +265,12 @@ class Kit:
             head.append(ft.Icon(icon, size=20, color=color))
         head += [ft.Text(label, size=17, weight=ft.FontWeight.BOLD, font_family=self.hf, color=self.l.ink,
                          no_wrap=True, expand=True),
-                 self.text(f"{value} / {maximum}", size=17, weight=ft.FontWeight.BOLD, head=True)]
+                 self.text(f"{value}" if maximum is None else f"{value} / {maximum}", size=17,
+                           weight=ft.FontWeight.BOLD, head=True)]
+        # bez maxima (adrenalin): ukazatel v měřítku 10, při vyšší hodnotě plný
+        scale = max(10.0, float(value)) if maximum is None else float(maximum)
         rows: list[ft.Control] = [ft.Row(head, spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER),
-                                  self.bar(float(value), float(maximum), color, dark)]
+                                  self.bar(float(value), scale, color, dark)]
         if extra:  # doplněk (vyřazení, hranice smrti) pod ukazatelem, ať se nadpis nezalomí
             rows.append(self.muted(extra.strip(" ·"), size=12, align=ft.TextAlign.RIGHT))
         return ft.Column(rows, spacing=6, horizontal_alignment=ft.CrossAxisAlignment.STRETCH)

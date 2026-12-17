@@ -142,11 +142,6 @@ def default_assignment(kept: list[int], cls: str) -> list[int]:
     return [assigned[a] for a in ATTRS]
 
 
-def roll_harsh(rng: random.Random | None = None) -> list[int]:
-    """„Drsnější“ varianta po dohodě s PJ (DH s. 28): jen 5× k6 a čísla jdou popořadě SIL, OBR, ODO, INT, CHAR."""
-    return [d(6, rng) for _ in range(5)]
-
-
 # Rodové zvláštní schopnosti (DH s. 18–22): název, krátká připomínka vlastními slovy, strana
 RACE_ABILITIES: dict[str, tuple[str, str, int]] = {
     "Barbar": ("Houževnatost", "Kdykoli se léčí (jakýmkoli způsobem), získá 2 životy navíc.", 19),

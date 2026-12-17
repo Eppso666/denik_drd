@@ -1701,10 +1701,10 @@ def test_dh_tvorba_postavy_podle_pravidel(make_app):
         drain(page)
     assert u["gen_points"][0] == before[3] and u["gen_points"][3] == before[0]
     assert sorted(u["gen_rolls"][:5], reverse=True) == sorted(u["gen_points"], reverse=True)
-    # drsnější: 5 hodů popořadě
-    u["gen_mode"] = "harsh"
-    start.reset_gen(app)
-    assert len(u["gen_points"]) == 5 and all(1 <= x <= 6 for x in u["gen_points"])
+    # adrenalin válečníka nemá maximum
+    w = model.create_character("dh", "Baldur", "Člověk", "Válečník", [18, 12, 16, 8, 8])
+    assert model.mana_uncapped(w) and not model.mana_uncapped(model.create_character(
+        "dh", "Rel", "Elf", "Hraničář", [10, 14, 12, 16, 10]))
     # vybavení
     c = model.create_character("dh", "Ulfi", "Trpaslík", "Válečník", [18, 9, 19, 10, 7])
     names = {i["name"]: i for i in c["items"]}

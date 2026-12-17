@@ -324,8 +324,6 @@ def reroll(app) -> None:
         if mode == "auto":
             app.ui["gen_rolls"] = dh.roll_attributes()
             app.ui["gen_points"] = dh.default_assignment(app.ui["gen_rolls"][:5], cls)
-        elif mode == "harsh":
-            app.ui["gen_points"] = dh.roll_harsh()
         elif mode == "own":
             app.ui["gen_points"] = list(app.ui.get("gen_points") or [3, 3, 3, 3, 3])
         else:
@@ -351,7 +349,7 @@ def generator(app):
     classes = list(r.CLASSES)
     mode = u["gen_mode"]
     manual = mode in ("manual", "own", "points")
-    DH_MODES = {"Hod v aplikaci": "auto", "Vlastní hod": "own", "Drsnější": "harsh", "20 bodů": "points"}
+    DH_MODES = {"Hod v aplikaci": "auto", "Vlastní hod": "own", "20 bodů": "points"}
 
     def set_sys(v):
         u["gen_sys"] = "dh" if v == dh.NAME else "drd"
@@ -417,7 +415,7 @@ def generator(app):
     left = 0
     if s == "dh" and mode == "points":
         left = dh.POINT_POOL - sum(u["gen_points"])
-    if s == "dh" and mode in ("auto", "harsh"):
+    if s == "dh" and mode == "auto":
         for i, a in enumerate(r.ATTRS):
             val = u["gen_attrs"][i]
             on = u.get("gen_sel") == i
@@ -427,9 +425,9 @@ def generator(app):
                 ft.Column([k.text(f"{a}  ·  oprava {fmt(r.bonus(val))}", size=16, weight=ft.FontWeight.BOLD),
                            k.muted(sub)], spacing=2, expand=True),
                 k.text(str(val), size=21, weight=ft.FontWeight.BOLD, head=True, color=l.hi if on else None),
-                *([ft.Icon(ft.Icons.SWAP_VERT, size=22, color=l.hi if on else l.muted)] if mode == "auto" else []),
+                ft.Icon(ft.Icons.SWAP_VERT, size=22, color=l.hi if on else l.muted),
             ], vertical_alignment=ft.CrossAxisAlignment.CENTER)
-            rows.append(ft.Container(row, on_click=pick(i) if mode == "auto" else None, ink=mode == "auto",
+            rows.append(ft.Container(row, on_click=pick(i), ink=True,
                                      padding=ft.Padding.symmetric(vertical=4, horizontal=6),
                                      border=ft.Border.all(1, l.hi) if on else None,
                                      border_radius=ft.BorderRadius.all(l.radius), data=f"genattr:{i}"))
@@ -459,9 +457,6 @@ def generator(app):
         elif mode == "own":
             hint = ("Hoď si 6× k6, nejnižší škrtni a zbylých pět zadej k vlastnostem podle sebe (každé 1–6). "
                     "Rodový základ a +3 k dominantním se přičtou samy (DH s. 28).")
-        elif mode == "harsh":
-            hint = ("Drsnější varianta po dohodě s PJ: jen 5× k6 a čísla jdou popořadě SIL, OBR, ODO, INT, CHAR "
-                    "(DH s. 28).")
         else:
             hint = (f"Alternativní způsob pro zkušenější hráče: rozděl {dh.POINT_POOL} bodů, do každé vlastnosti "
                     f"1–6 (DH s. 30). Zbývá: {left}.")

@@ -1,9 +1,13 @@
 """Číslo verze a novinky, které se po aktualizaci ukážou na úvodní obrazovce."""
 from __future__ import annotations
 
-VERSION = "0.25.0"
+VERSION = "0.25.1"
 
 CHANGES: dict[str, list[str]] = {
+    "0.25.1": [
+        "Dračí hlídka: adrenalin válečníka nemá maximum (roste o 1 za každé kolo boje, DH s. 38).",
+        "Dračí hlídka: z tvorby postavy odebrána drsnější varianta hodu vlastností.",
+    ],
     "0.25.0": [
         "Dračí hlídka: schopnosti povolání všech šesti povolání, bojové triky válečníka s adrenalinem, specializace "
         "od 6. úrovně a víra klerika (Postava → Schopnosti povolání).",
@@ -11,7 +15,7 @@ CHANGES: dict[str, list[str]] = {
         "destilace many), společníci hraničáře a kouzelníka.",
         "Dračí hlídka: situace v boji, kritický útok, krvácení a první pomoc; Kostky → Nehody a únava (pád, tonutí, "
         "únava); Stůl PJ → Dračí hlídka (pasti, vichry many, cestování, průzkum podzemí).",
-        "Dračí hlídka – tvorba postavy podle pravidel: hod 6× k6 s prohozením čísel, vlastní hod, drsnější varianta "
+        "Dračí hlídka – tvorba postavy podle pravidel: hod 6× k6 s prohozením čísel, vlastní hod "
         "i 20 bodů; doporučené vybavení a peníze dle povolání (nebo 1k10 + 30 zl a nákup); rodové schopnosti "
         "(Hroší kůže +2 ZO, Všestrannost +2 body i při postupu, Houževnatost +2 při léčení…).",
         "Dračí hlídka: nová postava má pevné dovednosti (3), další si hráč vybírá za dovednostní body. "
