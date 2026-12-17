@@ -1549,3 +1549,27 @@ def test_pj_dh_nastroje(make_app):
         drain(page)
     assert app.ui.get("dh_storm") and "Rel" in (app.ui.get("dh_trap_res") or {})
     assert click_everything(app, page, rounds=1) > 0
+
+
+def test_dh_seslani_okno_vysledku(make_app, monkeypatch):
+    from app.rules import dh_kouzla as kz
+    from app.ui import dh_ui
+    app, page = make_app()
+    c = model.create_character("dh", "Rel", "Elf", "Hraničář", [10, 14, 12, 16, 10])
+    c["mana"] = 20
+    app.add_character(c)
+    app.open_character(c["id"])
+    monkeypatch.setattr(dh_ui, "d", lambda n: 10)
+    dh_ui.spell_dialog(app, c, kz.get("Uzdrav lehká zranění"), True)
+    dlg = page.dialogs[-1]
+    dlg.actions[0].on_click(Ev(dlg.actions[0]))
+    f = page.dialogs[-1]
+    f.actions[-1].on_click(Ev(f.actions[-1]))
+    drain(page)
+    res = page.dialogs[-1]
+    assert res.data == "spell-result" and c["mana"] == 17
+    t = [str(getattr(x, "value", "")) for x in walk(res)]
+    assert "ÚSPĚCH" in t and any("Léčení · 1k6+2" in v for v in t)
+    btn = next(x for x in walk(res) if getattr(x, "data", None) == "roll-effect")
+    btn.on_click(Ev(btn))
+    assert c["history"][0]["label"].startswith("Léčení") and int(c["history"][0]["value"]) == 12

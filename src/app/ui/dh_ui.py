@@ -322,15 +322,101 @@ def spell_dialog(app, c: dict, s: dict, known: bool) -> None:
     _dialog(app, s["name"], body, acts)
 
 
+def _resource(c: dict) -> str:
+    return {"Klerik": "přízně", "Hraničář": "duševní síly"}.get(c["cls"], "many")
+
+
+def _effect_box(app, c: dict, s: dict) -> ft.Control | None:
+    """Hod na účinek kouzla (zranění / léčení) jako v DrD: kostky a součet."""
+    import re
+
+    from . import dice_shapes as shapes
+    m = re.match(r"(\d+)k(\d+)\s*([+-]\s*\d+)?", str(s.get("dmg") or ""))
+    if not m:
+        return None
+    k = app.kit
+    l = app.look
+    n, sides, add = int(m.group(1)), int(m.group(2)), int((m.group(3) or "0").replace(" ", ""))
+    heal = any(w in s["note"].lower() for w in ("vyléčí", "uzdrav"))
+    kind = "Léčení" if heal else "Zranění"
+    out = ft.Column(spacing=8)
+    total_txt = k.text("", size=30, weight=ft.FontWeight.BOLD, head=True, color=l.hi)
+    title = k.text(f"{kind} · {s['dmg']}", size=15, weight=ft.FontWeight.BOLD, head=True)
+
+    def roll(e=None):
+        vals = [d(sides) for _ in range(n)]
+        total = sum(vals) + add
+        chips = [shapes.die(app, str(sides), str(v), 40) for v in vals]
+        if add:
+            chips.append(k.text(fmt(add), size=16, weight=ft.FontWeight.BOLD, head=True))
+        total_txt.value = str(total)
+        model.add_history(c, f"{kind} · {s['name']}", str(total))
+        app.save(c)
+        out.controls = [title, ft.Row([ft.Row(chips, spacing=6, wrap=True, expand=True), total_txt],
+                                      vertical_alignment=ft.CrossAxisAlignment.CENTER)]
+        try:
+            out.update()
+        except Exception:  # pragma: no cover - mimo stránku (testy)
+            pass
+
+    btn = k.button(f"Hodit {s['dmg']}", roll, icon=ft.Icons.CASINO_OUTLINED, height=46)
+    btn.data = "roll-effect"
+    out.controls = [title, btn]
+    return k.framed(out, padding=12)
+
+
+def _show_result(app, c: dict, s: dict, kk: int, parts: str, total: int, diff: int, ok: bool, spent: int,
+                 tracked: str = "") -> None:
+    from . import dice_shapes as shapes
+    k = app.kit
+    l = app.look
+    col = l.ok if ok else l.bad
+    word = "Úspěch" if ok else "Neúspěch"
+    verdict = ft.Container(ft.Row([
+        shapes.die(app, "10", str(kk), 64),
+        ft.Column([k.text(word.upper(), size=12, weight=ft.FontWeight.BOLD, color=col),
+                   k.text(s["name"], size=20, weight=ft.FontWeight.BOLD, head=True, max_lines=2),
+                   k.muted(f"{parts} = {total} {'>' if ok else '≤'} {diff}", size=13)], spacing=2, expand=True),
+    ], spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER), padding=14,
+        border=ft.Border.all(1, col), border_radius=ft.BorderRadius.all(l.radius), bgcolor=l.card2, data="verdict")
+    body: list[ft.Control] = [verdict]
+    if ok:
+        box = _effect_box(app, c, s)
+        if box is not None:
+            body.append(box)
+        body.append(k.muted(s["note"], size=13))
+        if tracked:
+            body.append(k.muted(f"Trvání {tracked} se odpočítává v Aktivních účincích.", size=12))
+    else:
+        body.append(k.muted(("Prosba nebyla vyslyšena" if c["cls"] == "Klerik" else "Kouzlo se nepovedlo")
+                            + f". {_resource(c).capitalize()} se spotřebuje i tak.", size=13))
+    body.append(ft.Row([ft.Icon(ft.Icons.AUTO_AWESOME, size=15, color=l.mana),
+                        k.muted(f"−{spent} {_resource(c)} · zbývá {int(c.get('mana', 0))}", size=13)], spacing=8))
+
+    def done(e):
+        app.close_dialog(dlg)
+        app.refresh()
+
+    dlg = ft.AlertDialog(
+        bgcolor=l.card, content=ft.Container(ft.Column(body, spacing=12, tight=True, scroll=ft.ScrollMode.AUTO),
+                                             width=360),
+        actions=[ft.FilledButton(content=ft.Text("Hotovo" if ok else "Zavřít"), on_click=done,
+                                 style=ft.ButtonStyle(bgcolor=l.accent, color=l.on_accent))],
+        scrollable=True, data="spell-result")
+    app.open_dialog(dlg)
+
+
 def cast(app, c: dict, s: dict) -> None:
+    from .magic import UNITS, add_active, parse_duration
     app.close_dialog()
     cost = kz.mana_number(s["mana"])
     skill = pov.CAST_SKILL.get(c["cls"], "")
+    verb = "Vzývat" if c["cls"] == "Klerik" else "Seslat"
 
     def do(v):
         spent = max(0, int(v.get("mana") or 0))
         if spent > int(c.get("mana", 0)):
-            app.toast("Na to ti nezbývá dost.")
+            app.toast(f"Nemáš tolik {_resource(c)}.")
             return
         diff = kz.diff_number(s["diff"]) + (5 if v.get("rush") else 0)
         adv = int({"Nevýhoda −5": -5, "Bez úpravy": 0, "Výhoda +5": 5}.get(v.get("adv"), 0))
@@ -340,20 +426,27 @@ def cast(app, c: dict, s: dict) -> None:
         total = kk + b + lvl + adv
         ok = total > diff
         c["mana"] = int(c.get("mana", 0)) - spent
-        word = "Úspěch" if ok else "Neúspěch"
-        model.add_history(c, f"{'Prosba' if c['cls'] == 'Klerik' else 'Kouzlo'} {s['name']}", f"{total} – {word}")
+        n = int(v.get("dur") or 0)
+        tracked = ""
+        if ok and n > 0:
+            add_active(c, s["name"], n, v.get("unit") or "kolo")
+            tracked = f"{n} × {v.get('unit') or 'kolo'}"
+        model.add_history(c, f"{'Prosba' if c['cls'] == 'Klerik' else 'Kouzlo'} {s['name']}",
+                          f"{total} – {'Úspěch' if ok else 'Neúspěch'}")
         app.save(c)
-        app.refresh()
-        app.toast(f"{s['name']}: k10 {kk} {fmt(b)} {cast_attr(c)} + {skill} {lvl}" + (f" {fmt(adv)}" if adv else "")
-                  + f" = {total} vs {diff} – {word}. Odečteno {spent}" + (f"; účinek {s['dmg']}" if ok and s.get("dmg")
-                                                                         else "") + ".")
-    app.form(f"{'Vzývat' if c['cls'] == 'Klerik' else 'Seslat'}: {s['name']}", [
+        parts = f"k10 {kk} {fmt(b)} {cast_attr(c)} + {skill} {lvl}" + (f" {fmt(adv)}" if adv else "")
+        _show_result(app, c, s, kk, parts, total, diff, ok, spent, tracked)
+
+    dn, du = parse_duration(s["dur"])
+    app.form(f"{verb}: {s['name']}", [
         ("mana", f"Cena ({s['mana']}) – odečte se předem", cost if cost is not None else 1, "int"),
         ("adv", "Okolnosti", "Bez úpravy", "choice", ["Nevýhoda −5", "Bez úpravy", "Výhoda +5"]),
         ("rush", "Vyrušení (+5 k obtížnosti)", False, "bool"),
+        ("dur", "Sledovat trvání – počet (0 = ne)", dn, "int"),
+        ("unit", "Jednotka", du, "choice", UNITS),
         ("i", "", "Bez řeči nebo gest Nevýhoda −5, bez obojího −10; zbroj podle kvality (DH s. 93–94). "
                   "Při kouzlení se brání jen Základní obranou.", "info"),
-    ], do, save_label="Hodit k10")
+    ], do, save_label=f"{verb} a hodit k10")
 
 
 def dh_kouzla(app):
