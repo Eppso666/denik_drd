@@ -158,6 +158,14 @@ def postava(app):
     # boj
     fight_rows: list[ft.Control] = []
     pen, why = model.combat_penalty(c)
+    arm = model.armor_quality(c)
+    shield = model.shield_bonus(c)
+    if is_dh:
+        foot = (f"ZO {dh.base_defense(c['attrs'], arm)} (OBR + zbroj {arm}) · štít {fmt(shield)} · "
+                f"iniciativa OBR {fmt(dh.bonus(c['attrs'][1]))} + k6")
+    else:
+        foot = (f"OČ {model.oc_sheet(c)} (kvalita zbroje {arm} + OBR {fmt(drd.bonus(c['attrs'][1]))}) · "
+                f"obrana = OČ + OZ zbraně + štít {fmt(shield)} · útok ÚČ + k6+, obrana + k6+")
     for wi, w in enumerate(model.weapons(c)):
         uc = model.uc(c, w)
         ocv = model.oc(c, w)
@@ -171,7 +179,7 @@ def postava(app):
             stats += f" · dostřel {m}/{st_}/{v} sáhů: ÚČ {uc + 1}/{uc}/{uc - 1}"
         kind = ("beze zbraně" if w.get("unarmed") else "střelná" if w.get("ranged") else "na blízko") + \
             (" · obouruční" if int(w.get("hands", 1) or 1) >= 2 else "")
-        detail = (f"ÚČ {uc} · {'OČ' if is_dh else 'obrana'} {ocv}\n" + stats.replace(" · ", "\n"))
+        detail = stats.replace(" · ", "\n") + "\n" + foot.replace(" · ", "\n")
 
         def show_info(e, w=w, detail=detail):
             app.page.show_dialog(ft.AlertDialog(
@@ -181,9 +189,14 @@ def postava(app):
                 actions=[ft.TextButton("Zavřít", on_click=lambda ev: app.close_dialog())]))
         fight_rows.append(ft.Container(ft.Row([
             ft.Column([k.text(w["name"], size=18, weight=ft.FontWeight.BOLD, head=True, color=l.ptext),
-                       k.muted(kind, size=13, color=l.pmuted)], spacing=2, expand=True),
-            ft.IconButton(ft.Icons.INFO_OUTLINE, icon_size=22, icon_color=l.pmuted, tooltip=detail,
-                          on_click=show_info, data=f"weapon-info:{wi}"),
+                       ft.Row([k.muted(kind, size=13, color=l.pmuted),
+                               ft.IconButton(ft.Icons.INFO_OUTLINE, icon_size=20, icon_color=l.pmuted, tooltip=detail,
+                                             on_click=show_info, data=f"weapon-info:{wi}",
+                                             style=ft.ButtonStyle(padding=ft.Padding.all(2)), width=30, height=30)],
+                              spacing=2, vertical_alignment=ft.CrossAxisAlignment.CENTER)],
+                      spacing=0, expand=True),
+            ft.Container(k.stat("ÚČ", uc), width=56),
+            ft.Container(k.stat("OČ" if is_dh else "OBRANA", ocv), width=56 if is_dh else 72),
             ft.Icon(ft.Icons.CHEVRON_RIGHT, size=20, color=l.accent),
         ], spacing=4, vertical_alignment=ft.CrossAxisAlignment.CENTER),
             on_click=lambda e, wi=wi: app.go("kostky", dice_tab="Souboj", dice_weapon=wi), ink=True,
@@ -193,16 +206,6 @@ def postava(app):
     if pen:
         fight_rows.append(k.text(f"Postih k útoku i obraně {pen} ({', '.join(why)})", size=13,
                                  weight=ft.FontWeight.BOLD, color=l.pbad))
-    arm = model.armor_quality(c)
-    shield = model.shield_bonus(c)
-    if is_dh:
-        fight_rows.append(k.muted(color=l.pmuted, value=f"ZO {dh.base_defense(c['attrs'], arm)} (OBR + zbroj {arm}) · štít {fmt(shield)} · "
-                                  f"iniciativa OBR {fmt(dh.bonus(c['attrs'][1]))} + k6"))
-    else:
-        fight_rows.append(k.muted(color=l.pmuted, value=f"OČ {model.oc_sheet(c)} (kvalita zbroje {arm} + OBR "
-                                  f"{fmt(drd.bonus(c['attrs'][1]))}) · obrana = OČ + OZ zbraně + štít {fmt(shield)} · "
-                                  f"útok ÚČ + k6+, obrana + k6+"))
-
     # dovednosti (DH) / schopnosti povolání a vlastní dovednosti (DrD)
     skills_block: list[ft.Control] = []
     if is_dh:
