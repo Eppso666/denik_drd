@@ -49,6 +49,31 @@ def status_card(app, c: dict) -> ft.Control:
     ], spacing=12, vertical_alignment=ft.CrossAxisAlignment.CENTER), on_click=lambda e: app.go("druzina"))
 
 
+def connection_icon(app, c: dict) -> ft.Control:
+    """Ikona připojení ke hře (v rohu ilustrace): přeškrtnutá = nepřipojeno, zelená tečka = online."""
+    l = app.look
+    camp = sync.campaign(c)
+    if camp:
+        n = len(camp.get("members") or []) or 1
+        online = bool(camp.get("online")) or not sync.is_remote(camp)
+        tip = (f"{camp['name']} · {'PJ' if camp['role'] == 'gm' else 'Hráč'} · sezení {camp['session']} · "
+               f"{n} v družině · {'online' if online else 'bez spojení se serverem'}")
+        icon, dot = ft.Icons.LINK, ("#3ecf5a" if online else l.warn)
+    else:
+        tip = "Nepřipojeno ke hře – klepni a připoj se kódem od Pána jeskyně"
+        icon, dot = ft.Icons.LINK_OFF, None
+    parts: list[ft.Control] = [
+        ft.Container(ft.Icon(icon, size=24, color=l.ink if camp else l.muted), width=44, height=44,
+                     alignment=ft.Alignment.CENTER, border_radius=22, bgcolor=ft.Colors.with_opacity(0.55, l.bg),
+                     border=ft.Border.all(1, l.frame)),
+    ]
+    if dot:
+        parts.append(ft.Container(width=13, height=13, border_radius=7, bgcolor=dot, right=1, bottom=1,
+                                  border=ft.Border.all(2, l.bg)))
+    return ft.Container(ft.Stack(parts, width=44, height=44), on_click=lambda e: app.go("druzina"), tooltip=tip,
+                        data="connection:" + ("on" if camp else "off"))
+
+
 def druzina(app):
     from ..core import Screen
 

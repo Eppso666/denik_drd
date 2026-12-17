@@ -1594,3 +1594,15 @@ def test_sbalovaci_sekce(make_app):
     drain(page)
     assert app.settings["folds"]["Boj"] is False
     assert not any(str(getattr(x, "data", "")).startswith("weapon:") for x in walk(page.views))
+
+
+def test_ikona_pripojeni(make_app):
+    app, page = make_app()
+    c = model.create_character("dh", "Hrana", "Barbar", "Hraničář", [14, 14, 14, 10, 8])
+    app.add_character(c)
+    app.open_character(c["id"])
+    ic = next(x for x in walk(page.views) if getattr(x, "data", None) == "connection:off")
+    assert "Nepřipojeno" in ic.tooltip and "Nepřipojeno ke hře" not in texts_of(page)
+    ic.on_click(Ev(ic))
+    drain(page)
+    assert app.screen == "druzina"

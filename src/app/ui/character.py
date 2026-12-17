@@ -251,7 +251,6 @@ def postava(app):
 
     controls = [
         k.card(ft.Column(gauges, spacing=10)),
-        druzina.status_card(app, c),
         k.section("Vlastnosti", pal, icon=ft.Icons.AUTO_AWESOME),
         attrs,
         *pets,
@@ -267,7 +266,7 @@ def postava(app):
                              on_click=lambda e: sheet.export_sheet(app, c)),
                ft.IconButton(ft.Icons.EDIT_OUTLINED, icon_color=l.ink, tooltip="Upravit postavu",
                              on_click=lambda e: edit_character(app))]
-    body = [banner(app, header), *[ft.Container(x, padding=ft.Padding.symmetric(horizontal=16)) for x in controls]]
+    body = [banner(app, header, druzina.connection_icon(app, c)), *[ft.Container(x, padding=ft.Padding.symmetric(horizontal=16)) for x in controls]]
     return Screen(r.NAME, [column(body, padding=0)], actions=actions)
 
 
@@ -438,17 +437,20 @@ def alignment_dialog(app, c: dict) -> None:
                                  on_click=save, style=ft.ButtonStyle(bgcolor=l.accent, color=l.on_accent))]))
 
 
-def banner(app, header: ft.Control) -> ft.Control:
-    """Ilustrace v záhlaví postavy (drak nad hradem) a přes její spodní okraj portrét se jménem."""
+def banner(app, header: ft.Control, corner: ft.Control | None = None) -> ft.Control:
+    """Ilustrace v záhlaví postavy (drak nad hradem) a přes její spodní okraj portrét se jménem.
+    corner: ovládací prvek v pravém horním rohu ilustrace (připojení ke hře)."""
     l = app.look
     if not l.banner:
-        return ft.Container(header, padding=ft.Padding.symmetric(horizontal=16))
+        top = [ft.Row([ft.Container(expand=True), corner])] if corner is not None else []
+        return ft.Container(ft.Column([*top, header], spacing=4), padding=ft.Padding.symmetric(horizontal=16))
     return ft.Stack([
         ft.Image(src=l.banner, fit=ft.BoxFit.COVER, height=128, left=0, right=0, top=0, opacity=0.9),
         ft.Container(height=130, left=0, right=0, top=0,
                      gradient=ft.LinearGradient(begin=ft.Alignment.TOP_CENTER, end=ft.Alignment.BOTTOM_CENTER,
                                                 colors=["#00000000", l.bg], stops=[0.3, 0.97])),
         ft.Container(header, left=16, right=16, bottom=0),
+        *([ft.Container(corner, right=16, top=12)] if corner is not None else []),
     ], height=200)
 
 
