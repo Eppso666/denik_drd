@@ -275,7 +275,7 @@ def kostky(app):
     k = app.kit
     l = app.look
     is_dh = c["system"] == "dh"
-    tabs = ["Dovednost", "Souboj", "Průzkum", "Volný hod"] if is_dh else ["Kostky", "Souboj", "Schopnost", "Past", "Postřeh"]
+    tabs = ["Dovednost", "Souboj", "Nehody a únava", "Volný hod"] if is_dh else ["Kostky", "Souboj", "Schopnost", "Past", "Postřeh"]
     tab = app.ui.get("dice_tab")
     if tab not in tabs:
         tab = tabs[0]
@@ -368,7 +368,7 @@ def kostky(app):
     elif tab == "Postřeh":
         body += _perception_tab(app)
 
-    elif tab == "Průzkum":
+    elif tab == "Nehody a únava":
         from . import dh_ui
         body += dh_ui.explore_tab(app)
 

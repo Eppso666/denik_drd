@@ -1471,7 +1471,7 @@ def test_dh_povolani_obrazovky(make_app, cls):
         app.go(s)
         assert page.views, s
         assert click_everything(app, page, rounds=1) > 0, s
-    for tab in ("Souboj", "Průzkum"):
+    for tab in ("Souboj", "Nehody a únava"):
         app.go("kostky", dice_tab=tab)
         assert click_everything(app, page, rounds=1) > 0, tab
 

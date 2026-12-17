@@ -653,13 +653,6 @@ def explore_tab(app) -> list[ft.Control]:
         return hnd
 
     fname, fpen = dh.fatigue_state(int(c.get("fatigue", 0)), c["attrs"])
-    mode = app.ui.get("dh_tmode") or "Pěšky – běžně"
-    terr = app.ui.get("dh_terr") or "Cesta"
-    speed = mech.travel_speed(mode, terr)
-    speed_txt = "nelze" if speed is None else f"{speed:g} mil/h"
-    if speed is not None and fpen:
-        speed_txt += f" (unavený ½: {speed / (2 if fpen == -3 else 4):g})"
-
     fat_btns = [k.button(f"{n_} +{b}{'*' if p else ''}", tire(n_, b, p), primary=False, height=40)
                 for n_, b, p in mech.FATIGUE_ACTIONS]
     out = [
@@ -682,9 +675,21 @@ def explore_tab(app) -> list[ft.Control]:
         ft.Row([k.button("Odpočinek 1 h −1", rest(1, "odpočinek"), primary=False, expand=1, height=40),
                 k.button("Spánek 8 h −10", rest(10, "spánek"), primary=False, expand=1, height=40)], spacing=8),
         k.muted(mech.FATIGUE_NOTE + f" ({mech.FATIGUE_PAGE})", size=12),
+    ]
+    return out
+
+
+def travel_explore(app) -> list[ft.Control]:
+    """Pro PJ: rychlost cestování a připomínky k průzkumu podzemí."""
+    k = app.kit
+    mode = app.ui.get("dh_tmode") or "Pěšky – běžně"
+    terr = app.ui.get("dh_terr") or "Cesta"
+    speed = mech.travel_speed(mode, terr)
+    speed_txt = "nelze" if speed is None else f"{speed:g} mil/h"
+    return [
         k.section("Cestování", icon=ft.Icons.HIKING),
-        k.pills([m for m, _ in mech.TRAVEL], mode, lambda v: app.go("kostky", dh_tmode=v)),
-        k.pills(mech.TERRAINS, terr, lambda v: app.go("kostky", dh_terr=v), equal=True),
+        k.pills([m for m, _ in mech.TRAVEL], mode, lambda v: app.go(app.screen, dh_tmode=v)),
+        k.pills(mech.TERRAINS, terr, lambda v: app.go(app.screen, dh_terr=v), equal=True),
         k.framed(ft.Row([k.muted(f"{mode} · {terr}", size=13, expand=True),
                          k.text(speed_txt, size=18, weight=ft.FontWeight.BOLD, head=True)]), padding=12),
         k.muted(mech.TRAVEL_NOTE + f" ({mech.TRAVEL_PAGE})", size=12),
@@ -693,7 +698,6 @@ def explore_tab(app) -> list[ft.Control]:
             app, t, [k.text(x, size=14), k.muted(mech.EXPLORE_PAGE, size=12, italic=True)]))
             for t, x in mech.EXPLORE]),
     ]
-    return out
 
 
 # ============================================================================================== krvácení na kartě postavy
@@ -826,6 +830,7 @@ def pj_dh(app):
     controls += [
         k.list_card([k.row_item(n, sub=f"nasátí {a} · {e}") for n, _d, a, e in mech.STORMS]),
         k.muted(mech.STORM_NOTE + " " + mech.STORM_PAGE, size=12),
+        *travel_explore(app),
         k.section("Rychlá pravidla", icon=ft.Icons.MENU_BOOK_OUTLINED),
         k.list_card([k.row_item(name, f"{fmt(du) if du else ''} / {fmt(do) if do else ''}", sub=note)
                      for _s, name, du, do, note in mech.SITUATIONS]),

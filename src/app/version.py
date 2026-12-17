@@ -9,8 +9,8 @@ CHANGES: dict[str, list[str]] = {
         "od 6. úrovně a víra klerika (Postava → Schopnosti povolání).",
         "Dračí hlídka: kniha kouzel a proseb se sesíláním, alchymistická laboratoř (recepty, výroba, vidění a "
         "destilace many), společníci hraničáře a kouzelníka.",
-        "Dračí hlídka: situace v boji, kritický útok, krvácení a první pomoc; Kostky → Průzkum (pád, tonutí, únava, "
-        "cestování, průzkum podzemí); Stůl PJ → Dračí hlídka (pasti, vichry many).",
+        "Dračí hlídka: situace v boji, kritický útok, krvácení a první pomoc; Kostky → Nehody a únava (pád, tonutí, "
+        "únava); Stůl PJ → Dračí hlídka (pasti, vichry many, cestování, průzkum podzemí).",
         "Dračí hlídka: nová postava má pevné dovednosti (3), další si hráč vybírá za dovednostní body. "
         "DrD: pochodně se kupují po kusech.",
     ],
