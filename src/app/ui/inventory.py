@@ -18,6 +18,26 @@ def num(v: float) -> str:
     return s.replace(".", ",")
 
 
+MN_PER_KG = 20  # DrD 1.6: váhy se v pravidlech udávají v mincích, 20 mn ≈ 1 kg
+
+
+def wunit(c: dict) -> str:
+    """Jednotka váhy pro zobrazení: DrD mince (mn), DH libry (lb). Ukládá se vždy v kg / lb."""
+    return "lb" if c["system"] == "dh" else "mn"
+
+
+def wshow(c: dict, value: float) -> float:
+    return float(value) if c["system"] == "dh" else round(float(value) * MN_PER_KG, 1)
+
+
+def win(c: dict, value: float) -> float:
+    return float(value) if c["system"] == "dh" else float(value) / MN_PER_KG
+
+
+def wtext(c: dict, value: float) -> str:
+    return f"{num(wshow(c, value))} {wunit(c)}"
+
+
 def batoh(app):
     from ..core import Screen
 
@@ -25,7 +45,7 @@ def batoh(app):
     k = app.kit
     l = app.look
     is_dh = c["system"] == "dh"
-    unit = "lb" if is_dh else "kg"
+    unit = wunit(c)
     load = model.load(c)
     cap = float(c.get("capacity", 30))
     state, color_key = model.load_state(c)
@@ -49,24 +69,26 @@ def batoh(app):
         ft.Row([k.text("Naložení", size=16, weight=ft.FontWeight.BOLD),
                 k.pills(["Z předmětů", "Ručně"], "Ručně" if c.get("load_manual") else "Z předmětů", set_mode,
                         wrap=False)], alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
-        ft.Row([k.text(f"{num(load)} / {num(cap)} {unit}", size=22, weight=ft.FontWeight.BOLD, head=True),
+        ft.Row([k.text(f"{num(wshow(c, load))} / {num(wshow(c, cap))} {unit}", size=22, weight=ft.FontWeight.BOLD, head=True),
                 k.text(state, size=14, weight=ft.FontWeight.BOLD, color=color)],
                alignment=ft.MainAxisAlignment.SPACE_BETWEEN),
         k.bar(load, cap, color),
     ]
     if c.get("load_manual"):
-        load_rows.append(k.stepper(num(load), adj("load_value", -0.5, 0), adj("load_value", +0.5, 0),
-                                   label=f"Nesená váha ({unit})", sub=f"po 0,5 {unit}"))
+        load_rows.append(k.stepper(num(wshow(c, load)), adj("load_value", -0.5, 0), adj("load_value", +0.5, 0),
+                                   label=f"Nesená váha ({unit})", sub=f"po {wtext(c, 0.5)}"))
     rule_cap = model.default_capacity(c)
-    load_rows.append(k.stepper(num(cap), adj("capacity", -1, 1), adj("capacity", +1, 1), label=f"Nosnost ({unit})",
-                               sub=f"podle pravidel {num(rule_cap)} {unit}" + (
-                                   f" ({int(round(rule_cap * 20))} mn)" if not is_dh else "")))
+    load_rows.append(k.stepper(num(wshow(c, cap)), adj("capacity", -1, 1), adj("capacity", +1, 1),
+                               label=f"Nosnost ({unit})",
+                               sub=f"podle pravidel {wtext(c, rule_cap)}" + ("" if is_dh else f" · po {wtext(c, 1)}")))
+    if not is_dh:
+        load_rows.append(k.muted(f"Převod: 1 kg = {MN_PER_KG} mn · nesete {num(load)} kg z {num(cap)} kg", size=12))
     if abs(cap - rule_cap) > 0.01:
         def set_rule_cap(e):
             c["capacity"] = rule_cap
             app.save(c)
             app.refresh()
-        load_rows.append(ft.TextButton(f"Nastavit nosnost podle pravidel ({num(rule_cap)} {unit})",
+        load_rows.append(ft.TextButton(f"Nastavit nosnost podle pravidel ({wtext(c, rule_cap)})",
                                        on_click=set_rule_cap))
 
     m = c["money"]
@@ -126,7 +148,7 @@ def batoh(app):
             sub += f" · {i['price']}"
         elif i["category"] == "Štít":
             sub += f" · obrana {fmt(model.shield_value(c, i))}"
-        right = f"{num(float(i.get('weight', 0)) * int(i.get('qty', 1)))} {unit}"
+        right = wtext(c, float(i.get('weight', 0)) * int(i.get('qty', 1)))
         qty = f"×{i.get('qty', 1)}"
         return k.row_item(i["name"], right, sub=sub, badge=qty if int(i.get("qty", 1)) > 1 else None,
                           note=(i.get("desc") or "").strip().replace("\n", " ") or None,
@@ -153,7 +175,6 @@ def item_detail(app, i: dict) -> None:
     k = app.kit
     l = app.look
     is_dh = c["system"] == "dh"
-    unit = "lb" if is_dh else "kg"
     icon = {"Zbraň": ft.Icons.SPORTS_MARTIAL_ARTS, "Zbroj": ft.Icons.SHIELD_OUTLINED,
             "Štít": ft.Icons.SHIELD_OUTLINED}.get(i["category"], ft.Icons.BACKPACK_OUTLINED)
     head: list[ft.Control] = [ft.Icon(icon, size=22, color=l.orn),
@@ -169,7 +190,8 @@ def item_detail(app, i: dict) -> None:
         rows.append(("Kvalita", str(i.get("quality", 0))))
     elif i["category"] == "Štít":
         rows.append(("Bonus k obraně", fmt(model.shield_value(app.char, i))))
-    rows.append(("Počet · váha", f"{i.get('qty', 1)} · {num(float(i.get('weight', 0)))} {unit}"))
+    rows.append(("Počet · váha", f"{i.get('qty', 1)} · {wtext(c, float(i.get('weight', 0)))}"
+                 + ("" if is_dh else f" ({num(float(i.get('weight', 0)))} kg)")))
     desc = (i.get("desc") or "").strip()
 
     def toggle(e):
@@ -220,7 +242,8 @@ def edit_item(app, i: dict | None) -> None:
                                 options=[ft.DropdownOption(key=o, text=o) for o in CATEGORIES], expand=True,
                                 border_color=l.frame, focused_border_color=l.hi, color=l.ink),
         "qty": tf("Počet kusů", g("qty", 1), True),
-        "weight": tf(f"Váha jednoho kusu ({'lb' if is_dh else 'kg'})", g("weight", 0), True),
+        "weight": tf(f"Váha jednoho kusu ({wunit(c)})", num(wshow(c, float(g("weight", 0) or 0))).replace(",", "."),
+                     True),
         "equipped": ft.Switch(label="Vybaveno na těle (počítá se do boje)", value=bool(g("equipped", False)),
                               active_color=l.hi),
         "attack": tf("Útočnost" if is_dh else "SZ", g("attack", 0), True),
@@ -271,7 +294,7 @@ def edit_item(app, i: dict | None) -> None:
             return
         cat = f["category"].value or "Ostatní"
         v = {"name": name, "desc": (f["desc"].value or "").strip(), "category": cat,
-             "qty": max(1, number("qty", int, 1)), "weight": max(0.0, number("weight", float, 0.0)),
+             "qty": max(1, number("qty", int, 1)), "weight": max(0.0, win(c, number("weight", float, 0.0))),
              "equipped": bool(f["equipped"].value),
              "attack": number("attack"), "damage": number("damage"),
              "defense": number("shield", int, 1) if cat == "Štít" else number("defense"),

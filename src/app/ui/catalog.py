@@ -105,7 +105,7 @@ def weight_label(c: dict, it: dict) -> str:
     if c["system"] == "drd" and it.get("weight_mn") is not None:
         return f"{it['weight_mn']:g} mn".replace(".", ",")
     w = float(it.get("weight", 0))
-    return f"{w:g} lb".replace(".", ",") if c["system"] == "dh" else f"{w:g} kg".replace(".", ",")
+    return f"{w:g} lb".replace(".", ",") if c["system"] == "dh" else f"{round(w * 20, 1):g} mn".replace(".", ",")
 
 
 def stats_label(c: dict, it: dict) -> str:

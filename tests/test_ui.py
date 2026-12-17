@@ -1606,3 +1606,18 @@ def test_ikona_pripojeni(make_app):
     ic.on_click(Ev(ic))
     drain(page)
     assert app.screen == "druzina"
+
+
+def test_drd_vaha_v_mincich(make_app):
+    from app.ui import inventory as inv
+    app, page = make_app()
+    c = model.create_character("drd", "Elwin", "Elf", "Kouzelník", [9, 14, 10, 17, 13])
+    c["items"] = [model.item("Dýka", "Zbraň", weight=0.2)]
+    app.add_character(c)
+    app.open_character(c["id"])
+    app.go("batoh")
+    t = texts_of(page)
+    assert "4 mn" in t and any("1 kg = 20 mn" in x for x in t)
+    assert inv.wtext(c, 18) == "360 mn" and inv.win(c, 360) == 18
+    d = model.create_character("dh", "Hrana", "Barbar", "Hraničář", [14, 14, 14, 10, 8])
+    assert inv.wtext(d, 3) == "3 lb"
