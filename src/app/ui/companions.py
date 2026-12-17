@@ -40,6 +40,19 @@ def _numeric(v: str) -> str:
     return s.split(",")[0].strip()
 
 
+def _mini(app, label: str, value) -> ft.Control:
+    """Malé okénko hodnoty společníka – všechna se vejdou vedle sebe i na telefonu."""
+    k = app.kit
+    l = app.look
+    val = str(value if value not in (None, "") else "–").split(" ")[0]
+    return ft.Container(ft.Column([
+        k.muted(label, size=10, weight=ft.FontWeight.BOLD, max_lines=1),
+        k.text(val, size=16, weight=ft.FontWeight.BOLD, head=True, max_lines=1),
+    ], spacing=0, horizontal_alignment=ft.CrossAxisAlignment.CENTER), expand=1,
+        padding=ft.Padding.symmetric(vertical=6, horizontal=2), border=ft.Border.all(1, l.frame),
+        border_radius=ft.BorderRadius.all(max(4, l.radius - 2)), bgcolor=l.card2, alignment=ft.Alignment.CENTER)
+
+
 def open_picker(app, c: dict) -> None:
     if c.get("system") == "dh":
         dh_picker(app, c)
@@ -263,8 +276,7 @@ def dh_cards(app, c: dict) -> list[ft.Control]:
             ft.IconButton(ft.Icons.EDIT_OUTLINED, icon_color=l.muted, tooltip="Upravit",
                           on_click=lambda e, comp=comp: dh_edit(app, c, comp)),
         ], vertical_alignment=ft.CrossAxisAlignment.START)
-        body = [head, ft.Row([ft.Container(k.stat(a, b), width=72) for a, b in tiles], spacing=6, wrap=True,
-                             run_spacing=6), k.muted(" · ".join(extra), size=12)]
+        body = [head, ft.Row([_mini(app, a, b) for a, b in tiles], spacing=4), k.muted(" · ".join(extra), size=12)]
         if v.get("points"):
             body.append(k.muted(f"Za společné úrovně: {v['points']} bod(y) na ÚČ nebo základní obranu – zapiš "
                                 "v Upravit.", size=12))

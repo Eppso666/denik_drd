@@ -169,16 +169,25 @@ def postava(app):
         if not is_dh and w.get("ranged") and w.get("range"):
             m, st_, v = w["range"]
             stats += f" · dostřel {m}/{st_}/{v} sáhů: ÚČ {uc + 1}/{uc}/{uc - 1}"
+        kind = ("beze zbraně" if w.get("unarmed") else "střelná" if w.get("ranged") else "na blízko") + \
+            (" · obouruční" if int(w.get("hands", 1) or 1) >= 2 else "")
+        detail = (f"ÚČ {uc} · {'OČ' if is_dh else 'obrana'} {ocv}\n" + stats.replace(" · ", "\n"))
+
+        def show_info(e, w=w, detail=detail):
+            app.page.show_dialog(ft.AlertDialog(
+                title=k.text(w["name"], size=19, weight=ft.FontWeight.BOLD, head=True), bgcolor=l.card,
+                content=ft.Container(ft.Column([k.text(x, size=14) for x in detail.split("\n")], spacing=4,
+                                               tight=True), width=320),
+                actions=[ft.TextButton("Zavřít", on_click=lambda ev: app.close_dialog())]))
         fight_rows.append(ft.Container(ft.Row([
             ft.Column([k.text(w["name"], size=18, weight=ft.FontWeight.BOLD, head=True, color=l.ptext),
-                       k.muted(stats + (" · střelná" if w.get("ranged") else ""), size=14, color=l.pmuted)],
-                      spacing=2, expand=True),
-            ft.Container(k.stat("ÚČ", uc), width=56),
-            ft.Container(k.stat("OČ" if is_dh else "OBRANA", ocv), width=56 if is_dh else 72),
+                       k.muted(kind, size=13, color=l.pmuted)], spacing=2, expand=True),
+            ft.IconButton(ft.Icons.INFO_OUTLINE, icon_size=22, icon_color=l.pmuted, tooltip=detail,
+                          on_click=show_info, data=f"weapon-info:{wi}"),
             ft.Icon(ft.Icons.CHEVRON_RIGHT, size=20, color=l.accent),
-        ], spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER),
+        ], spacing=4, vertical_alignment=ft.CrossAxisAlignment.CENTER),
             on_click=lambda e, wi=wi: app.go("kostky", dice_tab="Souboj", dice_weapon=wi), ink=True,
-            tooltip="Kostky → Souboj s touto zbraní", data=f"weapon:{wi}"))
+            data=f"weapon:{wi}"))
     for wtxt in model.warnings(c):
         fight_rows.append(k.text(wtxt, size=13, color=l.pwarn, weight=ft.FontWeight.BOLD))
     if pen:
