@@ -56,16 +56,16 @@ def info_button(app, title: str, lines: list[str], color: str | None = None) -> 
                          data="info")
 
 
-def _mini(app, label: str, value) -> ft.Control:
+def _mini(app, label: str, value, small: bool = False) -> ft.Control:
     """Malé okénko hodnoty společníka – všechna se vejdou vedle sebe i na telefonu."""
     k = app.kit
     l = app.look
     val = str(value if value not in (None, "") else "–").split(" ")[0]
     return ft.Container(ft.Column([
-        k.muted(label, size=10, weight=ft.FontWeight.BOLD, max_lines=1),
-        k.text(val, size=16, weight=ft.FontWeight.BOLD, head=True, max_lines=1),
+        k.muted(label, size=9 if small else 10, weight=ft.FontWeight.BOLD, max_lines=1),
+        k.text(val, size=15 if small else 16, weight=ft.FontWeight.BOLD, head=True, max_lines=1),
     ], spacing=0, horizontal_alignment=ft.CrossAxisAlignment.CENTER), expand=1,
-        padding=ft.Padding.symmetric(vertical=6, horizontal=2), border=ft.Border.all(1, l.frame),
+        padding=ft.Padding.symmetric(vertical=5, horizontal=1), border=ft.Border.all(1, l.frame),
         border_radius=ft.BorderRadius.all(max(4, l.radius - 2)), bgcolor=l.card2, alignment=ft.Alignment.CENTER)
 
 
@@ -162,9 +162,8 @@ def companion_cards(app, c: dict) -> list[ft.Control]:
             ft.IconButton(ft.Icons.EDIT_OUTLINED, icon_color=l.muted, tooltip="Upravit",
                           on_click=lambda e, comp=comp: edit_companion(app, c, comp)),
         ], vertical_alignment=ft.CrossAxisAlignment.CENTER)
-        per = len(vals) if len(vals) <= 6 else (len(vals) + 1) // 2
-        rows = [ft.Row([_mini(app, a, b) for a, b in vals[i:i + per]], spacing=4) for i in range(0, len(vals), per)]
-        out.append(k.card(ft.Column([head, *rows], spacing=6)))
+        row = ft.Row([_mini(app, a, b, small=len(vals) > 6) for a, b in vals], spacing=3)
+        out.append(k.card(ft.Column([head, row], spacing=6)))
     return out
 
 
@@ -296,7 +295,7 @@ def dh_cards(app, c: dict) -> list[ft.Control]:
             ft.IconButton(ft.Icons.EDIT_OUTLINED, icon_color=l.muted, tooltip="Upravit",
                           on_click=lambda e, comp=comp: dh_edit(app, c, comp)),
         ], vertical_alignment=ft.CrossAxisAlignment.START)
-        body = [head, ft.Row([_mini(app, a, b) for a, b in tiles], spacing=4)]
+        body = [head, ft.Row([_mini(app, a, b, small=len(tiles) > 6) for a, b in tiles], spacing=3)]
         out.append(k.card(ft.Column(body, spacing=6)))
     return out
 
