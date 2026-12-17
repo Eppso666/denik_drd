@@ -450,8 +450,16 @@ class App:
         if leading is not None and parent:
             views.append(ft.View(route="/", controls=[], bgcolor=look.bg))
         views.append(view)
-        self.page.views.clear()
-        self.page.views.extend(views)
+        cur = list(self.page.views)
+        if len(cur) == len(views) and cur and getattr(cur[-1], "route", None) == view.route:
+            # Stejná obrazovka (překreslení po hodu, synchronizaci…): vyměnit jen obsah, ne celý pohled –
+            # výměna pohledu spouští přechodovou animaci a obrazovka problikne.
+            cur[-1].controls = view.controls
+            cur[-1].bgcolor = view.bgcolor
+            cur[-1].horizontal_alignment = view.horizontal_alignment
+        else:
+            self.page.views.clear()
+            self.page.views.extend(views)
         self._keep_scroll(sc)
         self.page.update()
         self._restore_scroll()

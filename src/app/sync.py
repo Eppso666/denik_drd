@@ -398,8 +398,8 @@ class Client:
         sid = camp.get("sid")
         if not sid:
             return False
-        before = json.dumps([camp.get("members"), camp.get("feed"), camp.get("sheets"), camp.get("online")],
-                            sort_keys=True, default=str)
+        before = json.dumps([_members_view(camp.get("members")), camp.get("feed"), camp.get("sheets"),
+                             camp.get("online")], sort_keys=True, default=str)
         try:
             await self.req("PATCH", f"/rest/v1/members?campaign_id=eq.{sid}&user_id=eq.{self.uid}",
                            {"last_seen": _iso()}, prefer="return=minimal")
@@ -442,8 +442,8 @@ class Client:
         except (SyncError, OSError, asyncio.TimeoutError) as ex:
             camp["online"] = False
             camp["error"] = str(ex) if isinstance(ex, SyncError) else "Bez připojení k internetu."
-        after = json.dumps([camp.get("members"), camp.get("feed"), camp.get("sheets"), camp.get("online")],
-                           sort_keys=True, default=str)
+        after = json.dumps([_members_view(camp.get("members")), camp.get("feed"), camp.get("sheets"),
+                            camp.get("online")], sort_keys=True, default=str)
         return before != after
 
     async def gm_update(self, camp: dict) -> None:
@@ -580,9 +580,20 @@ class Client:
             return before != _state(camp)
 
 
+def _members_view(members: Any) -> Any:
+    """Členové, jak je vidí obrazovka: místo času posledního kontaktu jen online/offline.
+    (Čas se mění při každé synchronizaci – jinak by se obrazovka překreslovala každých pár sekund.)"""
+    if not isinstance(members, list):
+        return members
+    now = time.time()
+    return [{**{k: v for k, v in m.items() if k != "last_seen"}, "on": is_online(m, now)}
+            if isinstance(m, dict) else m for m in members]
+
+
 def _state(camp: dict) -> str:
-    return json.dumps([camp.get(k) for k in ("members", "feed", "images", "session", "online", "gone", "name")],
-                      sort_keys=True, default=str)
+    vals = [camp.get(k) for k in ("members", "feed", "images", "session", "online", "gone", "name")]
+    vals[0] = _members_view(vals[0])
+    return json.dumps(vals, sort_keys=True, default=str)
 
 
 def _json(raw: bytes | None) -> Any:
