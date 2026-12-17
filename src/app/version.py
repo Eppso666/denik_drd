@@ -1,9 +1,15 @@
 """Číslo verze a novinky, které se po aktualizaci ukážou na úvodní obrazovce."""
 from __future__ import annotations
 
-VERSION = "0.25.1"
+VERSION = "0.25.2"
 
 CHANGES: dict[str, list[str]] = {
+    "0.25.2": [
+        "Dračí hlídka: bojové školy se v Kostkách → Souboj přičítají samy podle zbraně (vždy jen jedna, +1 ÚČ a OČ); "
+        "škola se dvěma zbraněmi sčítá obě zbraně; triky školy nejvýš jeden za úroveň od jejího zvládnutí.",
+        "Dračí hlídka: Boj beze zbraně (zloděj), Vražedné ostří, Zákeřná kuše a Boží bojovník se v souboji "
+        "přičítají samy.",
+    ],
     "0.25.1": [
         "Dračí hlídka: adrenalin válečníka nemá maximum (roste o 1 za každé kolo boje, DH s. 38).",
         "Dračí hlídka: z tvorby postavy odebrána drsnější varianta hodu vlastností.",

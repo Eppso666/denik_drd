@@ -1714,3 +1714,33 @@ def test_dh_tvorba_postavy_podle_pravidel(make_app):
     assert d["items"] == [] and 31 <= d["money"]["zl"] <= 40
     # obr: Hroší kůže +2 k ZO
     assert dh.base_defense([12, 10, 12, 5, 5], 0, "Obr") == 2 and dh.base_defense([12, 10, 12, 5, 5], 0, "Člověk") == 0
+
+
+def test_dh_bojove_skoly(make_app):
+    from app.rules import dh_povolani as pov
+    from app.ui import dh_ui
+    meč = {"name": "Krátký meč", "attack": 4, "damage": 1, "defense": 2}
+    dyka = {"name": "Dýka", "attack": 2, "damage": 0, "defense": 0}
+    assert {"jednoruční"} <= pov.weapon_tags(meč)
+    # bonusy škol se nesčítají: jednoruční + bodná → jen +1
+    sb = pov.school_bonus(["Škola boje s bodnou zbraní", "Škola boje s jednoruční zbraní"], dyka)
+    assert sb and sb[1] == 1
+    assert pov.school_bonus(["Škola boje s obouruční zbraní"], meč) is None
+    app, page = make_app()
+    c = model.create_character("dh", "Baldur", "Člověk", "Válečník", [18, 12, 16, 8, 8], kit="vlastní")
+    c["level"] = 3
+    c["items"] = [model.item("Krátký meč", "Zbraň", equipped=True, attack=4, damage=1, defense=2),
+                  model.item("Dýka", "Zbraň", equipped=True, attack=2, damage=0, defense=0)]
+    c["dh_abilities"] = ["Škola boje s jednoruční zbraní"]
+    app.add_character(c)
+    app.open_character(c["id"])
+    app.go("kostky", dice_tab="Souboj")
+    uc, oc, dmg, names, _t = dh_ui.combat_state(app, c, c["items"][0])
+    assert (uc, oc) == (1, 1) and any("jednoruční" in n for n in names)
+    c["dh_abilities"] = ["Škola boje se dvěma zbraněmi"]
+    uc, oc, dmg, names, _t = dh_ui.combat_state(app, c, c["items"][0])
+    assert (uc, oc, dmg) == (2, 0, 0) and any("dvě zbraně" in n for n in names)
+    # triky školy: nejvýš jeden za úroveň od zvládnutí
+    c["dh_abilities"] = ["Škola boje s jednoruční zbraní"]
+    c["dh_ability_lvl"] = {"Škola boje s jednoruční zbraní": 3}
+    assert pov.school_tricks_allowed(c, "Škola boje s jednoruční zbraní") == 1

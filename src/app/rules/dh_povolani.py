@@ -369,3 +369,64 @@ def prof_skills_for(cls: str, chosen: list[str]) -> list[tuple[str, str]]:
 def mods(cls: str, chosen: list[str]) -> dict:
     """Trvalé úpravy ze zvolených schopností (jen připomínka – podmínky hlídá hráč)."""
     return {a["name"]: a["mod"] for a in A.get(cls, []) if a["name"] in chosen and a["mod"]}
+
+
+# ============================================================================================== bojové školy v souboji
+# DH s. 40–41: bonus školy jen se zbraní, která k ní patří; bonusy různých škol se nikdy nesčítají
+SCHOOL_KIND = {"Škola boje drtičů kostí": "beze", "Škola boje s bodnou zbraní": "bodná",
+               "Škola boje s jednoruční zbraní": "jednoruční", "Škola boje s obouruční zbraní": "obouruční",
+               "Škola boje se štítem": "štít"}
+TWO_WEAPONS = "Škola boje se dvěma zbraněmi"
+
+
+def weapon_tags(w: dict, has_shield: bool = False) -> set[str]:
+    """Druh zbraně pro bojové školy a schopnosti: beze / jednoruční / obouruční / bodná / kuše / štít / střelná."""
+    from . import dh_vybava
+    tags: set[str] = set()
+    if has_shield:
+        tags.add("štít")
+    if w.get("unarmed") or w.get("name") in ("Beze zbraně", "Pěst", "Okované rukavice"):
+        return tags | {"beze"}
+    ref = next((i for i in dh_vybava.catalog() if i["name"] == w.get("name")), {})
+    info = str(w.get("info") or ref.get("info") or "")
+    hands = int(w.get("hands") or ref.get("hands") or 1)
+    if "kuše" in str(w.get("name", "")).lower():
+        tags.add("kuše")
+    if w.get("ranged") or ref.get("ranged"):
+        return tags | {"střelná"}
+    tags.add("obouruční" if hands >= 2 else "jednoruční")
+    if "bodná" in info:
+        tags.add("bodná")
+    return tags
+
+
+def school_bonus(chosen: list[str], w: dict, has_shield: bool = False) -> tuple[str, int, int] | None:
+    """Jediná použitelná bojová škola (+1 ÚČ a OČ) pro danou zbraň, nebo None."""
+    tags = weapon_tags(w, has_shield)
+    for name, kind in SCHOOL_KIND.items():
+        if name in chosen and kind in tags:
+            return name, 1, 1
+    return None
+
+
+def class_combat_bonus(cls: str, chosen: list[str], w: dict, has_shield: bool = False) -> list[tuple[str, int, int]]:
+    """Trvalé bonusy jiných povolání, které platí jen s určitou zbraní (zloděj, klerik)."""
+    tags = weapon_tags(w, has_shield)
+    out = []
+    if cls == "Zloděj" and "beze" in tags and "štít" not in tags:
+        out.append(("Boj beze zbraně", 3, 3))
+    if "Vražedné ostří" in chosen and "bodná" in tags and "jednoruční" in tags:
+        out.append(("Vražedné ostří", 2, 2))
+    if "Zákeřná kuše" in chosen and "kuše" in tags:
+        out.append(("Zákeřná kuše", 2, 0))
+    if "Boží bojovník" in chosen:
+        out.append(("Boží bojovník", 2, 2))
+    return out
+
+
+def school_tricks_allowed(c: dict, school: str) -> int | None:
+    """Kolik triků dané školy smí válečník znát: nejvýš jeden za úroveň od zvládnutí školy (None = nevíme kdy)."""
+    lvl = (c.get("dh_ability_lvl") or {}).get(school)
+    if lvl is None:
+        return None
+    return max(0, int(c["level"]) - int(lvl) + 1)

@@ -146,6 +146,7 @@ def dh_povolani(app):
             def h(ev):
                 app.close_dialog()
                 c.setdefault("dh_abilities", []).append(a["name"])
+                c.setdefault("dh_ability_lvl", {})[a["name"]] = c["level"]
                 ensure_prof(c)
                 model.add_history(c, "Nová schopnost", a["name"])
                 app.save(c)
@@ -198,6 +199,13 @@ def dh_povolani(app):
                 if len(known) >= limit:
                     app.toast(f"Na {c['level']}. úrovni můžeš znát {limit} triků.")
                     return
+                if t.get("req"):
+                    allowed = pov.school_tricks_allowed(c, t["req"])
+                    have_n = sum(1 for n in known if (pov.get(cls, n) or {}).get("req") == t["req"])
+                    if allowed is not None and have_n >= allowed:
+                        app.toast(f"Triky školy se učí nejvýš jeden za úroveň od jejího zvládnutí – "
+                                  f"teď můžeš znát {allowed}.")
+                        return
                 c.setdefault("dh_tricks", []).append(t["name"])
                 app.save(c)
                 app.refresh()
@@ -610,11 +618,33 @@ def dh_alchymie(app):
 
 
 # ============================================================================================== Kostky → Souboj (DH)
-def combat_state(app, c: dict) -> tuple[int, int, int, list[str], dict | None]:
-    """(úprava útoku, úprava obrany, zranění navíc, popisky, zvolený trik)."""
+def combat_state(app, c: dict, w: dict | None = None) -> tuple[int, int, int, list[str], dict | None]:
+    """(úprava útoku, úprava obrany, zranění navíc, popisky, zvolený trik).
+    Se zbraní w se přičte i jedna bojová škola (nesčítají se), škola dvou zbraní a bonusy povolání."""
     active = set(app.ui.get("dh_sit") or [])
     uc, oc, names = mech.situation_mods(active, int(app.ui.get("dh_outnum") or 0))
     dmg = 0
+    if w is not None:
+        ch = chosen(c)
+        has_shield = bool(model.equipped(c, "Štít"))
+        melee = [x for x in model.equipped(c, "Zbraň") if "střelná" not in pov.weapon_tags(x)]
+        other = next((x for x in melee if x is not w and x.get("id") != w.get("id")), None)
+        if pov.TWO_WEAPONS in ch and other is not None and "střelná" not in pov.weapon_tags(w):
+            # škola boje se dvěma zbraněmi: útočnost, zranění a obrana obou zbraní se sčítají
+            uc += int(other.get("attack", 0))
+            oc += int(other.get("defense", 0))
+            dmg += int(other.get("damage", 0))
+            names.append(f"dvě zbraně + {other['name']}")
+        else:
+            sb = pov.school_bonus(ch, w, has_shield)
+            if sb:
+                uc += sb[1]
+                oc += sb[2]
+                names.append(sb[0].replace("Škola boje ", "škola ") + " +1")
+        for n, du, do in pov.class_combat_bonus(c["cls"], ch, w, has_shield):
+            uc += du
+            oc += do
+            names.append(f"{n} {fmt(du)}" + (f"/{fmt(do)}" if do != du else ""))
     t = None
     tn = app.ui.get("dh_trick")
     if tn and tn in (c.get("dh_tricks") or []):
@@ -678,11 +708,11 @@ def combat_controls(app, c: dict) -> list[ft.Control]:
             if t:
                 out.append(k.muted(f"{t['use']}: {t['note']}", size=12))
     ch = chosen(c)
-    perm = [f"{n} ({', '.join(f'{x} {fmt(v)}' for x, v in m.items())})" for n, m in pov.mods(c["cls"], ch).items()]
-    if c["cls"] == "Zloděj":
-        perm.insert(0, "Boj beze zbraně (+3/+3)")
-    if perm:
-        out.append(k.muted("Trvalé bonusy povolání (zapni přes Výhodu jen když platí): " + "; ".join(perm), size=12))
+    schools = [n for n in pov.SCHOOL_KIND if n in ch] + ([pov.TWO_WEAPONS] if pov.TWO_WEAPONS in ch else [])
+    if schools:
+        out.append(k.muted("Bojové školy se přičítají samy podle zbraně – vždy jen jedna (+1), škola dvou zbraní "
+                           "sčítá obě zbraně v rukou (DH s. 40–41). Zvládnuto: "
+                           + ", ".join(x.replace("Škola boje ", "") for x in schools) + ".", size=12))
     out.append(k.muted(" · ".join(mech.SIT_NOTES[:2]) + f" ({mech.SIT_PAGE})", size=12))
     out.append(k.link("Kritická zranění a další situace", lambda e: _dialog(
         app, "Netradiční situace", [k.muted(mech.CRIT_NOTE, size=13)] + [k.muted("• " + n, size=13)

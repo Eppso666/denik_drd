@@ -185,7 +185,7 @@ def _weapon_tab(app, exploding: bool) -> list[ft.Control]:
 
     if is_dh:
         from . import dh_ui
-        s_uc, s_oc, s_dmg, s_names, s_trick = dh_ui.combat_state(app, c)
+        s_uc, s_oc, s_dmg, s_names, s_trick = dh_ui.combat_state(app, c, w)
     else:
         s_uc = s_oc = s_dmg = 0
         s_names, s_trick = [], None
