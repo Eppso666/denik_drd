@@ -78,11 +78,12 @@ def batoh(app):
         load_rows.append(k.stepper(num(wshow(c, load)), adj("load_value", -0.5, 0), adj("load_value", +0.5, 0),
                                    label=f"Nesená váha ({unit})", sub=f"po {wtext(c, 0.5)}"))
     rule_cap = model.default_capacity(c)
-    load_rows.append(k.stepper(num(wshow(c, cap)), adj("capacity", -1, 1), adj("capacity", +1, 1),
-                               label=f"Nosnost ({unit})",
-                               sub=f"podle pravidel {wtext(c, rule_cap)}" + ("" if is_dh else f" · po {wtext(c, 1)}")))
+    from .companions import info_button
+    cap_info = [f"Podle pravidel {wtext(c, rule_cap)}", f"Tlačítka mění nosnost po {wtext(c, 1)}"]
     if not is_dh:
-        load_rows.append(k.muted(f"Převod: 1 kg = {MN_PER_KG} mn · nesete {num(load)} kg z {num(cap)} kg", size=12))
+        cap_info += [f"Převod: 1 kg = {MN_PER_KG} mn", f"Nesete {num(load)} kg z {num(cap)} kg"]
+    load_rows.append(k.stepper(num(wshow(c, cap)), adj("capacity", -1, 1), adj("capacity", +1, 1),
+                               label=f"Nosnost ({unit})", info=info_button(app, "Nosnost", cap_info)))
     if abs(cap - rule_cap) > 0.01:
         def set_rule_cap(e):
             c["capacity"] = rule_cap

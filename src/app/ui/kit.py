@@ -204,7 +204,7 @@ class Kit:
         )
 
     def stepper(self, value, on_minus, on_plus, label: str | None = None, sub: str | None = None,
-                value_color: str | None = None) -> ft.Control:
+                value_color: str | None = None, info: ft.Control | None = None) -> ft.Control:
         core = ft.Row([
             self.square_button(ft.Icons.REMOVE, on_minus, "Snížit"),
             ft.Container(self.text(value, size=21, weight=ft.FontWeight.BOLD, head=True, color=value_color,
@@ -214,7 +214,9 @@ class Kit:
         ], spacing=4, tight=True)
         if label is None:
             return core
-        left = [self.text(label, size=16, weight=ft.FontWeight.BOLD)]
+        title = self.text(label, size=16, weight=ft.FontWeight.BOLD)
+        left: list[ft.Control] = [ft.Row([title, info], spacing=2, vertical_alignment=ft.CrossAxisAlignment.CENTER)
+                                  if info is not None else title]
         if sub:
             left.append(self.muted(sub))
         return ft.Row([ft.Column(left, spacing=2, expand=True), core],

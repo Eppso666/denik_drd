@@ -1617,7 +1617,9 @@ def test_drd_vaha_v_mincich(make_app):
     app.open_character(c["id"])
     app.go("batoh")
     t = texts_of(page)
-    assert "4 mn" in t and any("1 kg = 20 mn" in x for x in t)
+    assert "4 mn" in t
+    info = next(x for x in walk(page.views) if getattr(x, "data", None) == "info")
+    assert "1 kg = 20 mn" in info.tooltip
     assert inv.wtext(c, 18) == "360 mn" and inv.win(c, 360) == 18
     d = model.create_character("dh", "Hrana", "Barbar", "Hraničář", [14, 14, 14, 10, 8])
     assert inv.wtext(d, 3) == "3 lb"
