@@ -179,28 +179,19 @@ def postava(app):
             stats += f" · dostřel {m}/{st_}/{v} sáhů: ÚČ {uc + 1}/{uc}/{uc - 1}"
         kind = ("beze zbraně" if w.get("unarmed") else "střelná" if w.get("ranged") else "na blízko") + \
             (" · obouruční" if int(w.get("hands", 1) or 1) >= 2 else "")
-        detail = stats.replace(" · ", "\n") + "\n" + foot.replace(" · ", "\n")
-
-        def show_info(e, w=w, detail=detail):
-            app.page.show_dialog(ft.AlertDialog(
-                title=k.text(w["name"], size=19, weight=ft.FontWeight.BOLD, head=True), bgcolor=l.card,
-                content=ft.Container(ft.Column([k.text(x, size=14) for x in detail.split("\n")], spacing=4,
-                                               tight=True), width=320),
-                actions=[ft.TextButton("Zavřít", on_click=lambda ev: app.close_dialog())]))
+        detail = stats.split(" · ") + foot.split(" · ")
+        from .companions import _mini, info_button
         fight_rows.append(ft.Container(ft.Row([
-            ft.Column([k.text(w["name"], size=18, weight=ft.FontWeight.BOLD, head=True, color=l.ptext),
-                       ft.Row([k.muted(kind, size=13, color=l.pmuted),
-                               ft.IconButton(ft.Icons.INFO_OUTLINE, icon_size=20, icon_color=l.pmuted, tooltip=detail,
-                                             on_click=show_info, data=f"weapon-info:{wi}",
-                                             style=ft.ButtonStyle(padding=ft.Padding.all(2)), width=30, height=30)],
+            ft.Column([k.text(w["name"], size=15, weight=ft.FontWeight.BOLD, head=True, color=l.ptext, max_lines=1),
+                       ft.Row([k.muted(kind, size=12, color=l.pmuted), info_button(app, w["name"], detail, l.pmuted)],
                               spacing=2, vertical_alignment=ft.CrossAxisAlignment.CENTER)],
                       spacing=0, expand=True),
-            ft.Container(k.stat("ÚČ", uc), width=56),
-            ft.Container(k.stat("OČ" if is_dh else "OBRANA", ocv), width=56 if is_dh else 72),
-            ft.Icon(ft.Icons.CHEVRON_RIGHT, size=20, color=l.accent),
+            ft.Container(_mini(app, "ÚČ", uc), width=50),
+            ft.Container(_mini(app, "OČ" if is_dh else "OBRANA", ocv), width=50 if is_dh else 62),
+            ft.Icon(ft.Icons.CHEVRON_RIGHT, size=18, color=l.accent),
         ], spacing=4, vertical_alignment=ft.CrossAxisAlignment.CENTER),
             on_click=lambda e, wi=wi: app.go("kostky", dice_tab="Souboj", dice_weapon=wi), ink=True,
-            data=f"weapon:{wi}"))
+            padding=ft.Padding.symmetric(vertical=2), data=f"weapon:{wi}"))
     for wtxt in model.warnings(c):
         fight_rows.append(k.text(wtxt, size=13, color=l.pwarn, weight=ft.FontWeight.BOLD))
     if pen:
@@ -252,7 +243,7 @@ def postava(app):
         attrs,
         *pets,
         k.section("Boj", icon=ft.Icons.SPORTS_KABADDI),
-        k.parch(ft.Column(fight_rows, spacing=10)),
+        k.parch(ft.Column(fight_rows, spacing=6)),
         k.muted("Klepnutím na zbraň se otevřou Kostky → Souboj s touto zbraní.", size=12),
         *class_block,
         *spell_block,

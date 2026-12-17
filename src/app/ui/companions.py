@@ -40,6 +40,22 @@ def _numeric(v: str) -> str:
     return s.split(",")[0].strip()
 
 
+def info_button(app, title: str, lines: list[str], color: str | None = None) -> ft.Control:
+    """Ikona ⓘ: po najetí myší ukáže podrobnosti v bublině, po klepnutí v okně."""
+    k = app.kit
+    l = app.look
+    lines = [x for x in lines if x]
+
+    def show(e):
+        app.page.show_dialog(ft.AlertDialog(
+            title=k.text(title, size=19, weight=ft.FontWeight.BOLD, head=True), bgcolor=l.card,
+            content=ft.Container(ft.Column([k.text(x, size=14) for x in lines], spacing=6, tight=True), width=320),
+            actions=[ft.TextButton("Zavřít", on_click=lambda ev: app.close_dialog())]))
+    return ft.IconButton(ft.Icons.INFO_OUTLINE, icon_size=20, icon_color=color or l.muted, tooltip="\n".join(lines),
+                         on_click=show, style=ft.ButtonStyle(padding=ft.Padding.all(2)), width=30, height=30,
+                         data="info")
+
+
 def _mini(app, label: str, value) -> ft.Control:
     """Malé okénko hodnoty společníka – všechna se vejdou vedle sebe i na telefonu."""
     k = app.kit
@@ -268,21 +284,22 @@ def dh_cards(app, c: dict) -> list[ft.Control]:
             extra.append(f"útok {v['uc']}")
         title = comp["name"] + (f" „{comp['nick']}“" if comp.get("nick") else "")
         badge = f"+{v['points']} BOD" if v.get("points") else None
+        info = [("zvířecí přítel" if comp["kind"] == "zvíře" else "přítel kouzelníka")
+                + f" · od {comp.get('since', c['level'])}. úrovně", *extra]
+        if v.get("points"):
+            info.append(f"Za společné úrovně: {v['points']} bod(y) na ÚČ nebo základní obranu – zapiš v Upravit.")
+        if v.get("note"):
+            info.append(v["note"])
         head = ft.Row([
-            ft.Column([k.text(title, size=16, weight=ft.FontWeight.BOLD, head=True),
-                       k.muted(("zvířecí přítel" if comp["kind"] == "zvíře" else "přítel kouzelníka")
-                               + f" · od {comp.get('since', c['level'])}. úrovně", size=12)], spacing=2, expand=True),
+            k.text(title, size=16, weight=ft.FontWeight.BOLD, head=True),
+            info_button(app, title, info),
+            ft.Container(expand=True),
             *([k.badge(badge)] if badge else []),
             ft.IconButton(ft.Icons.EDIT_OUTLINED, icon_color=l.muted, tooltip="Upravit",
                           on_click=lambda e, comp=comp: dh_edit(app, c, comp)),
         ], vertical_alignment=ft.CrossAxisAlignment.START)
-        body = [head, ft.Row([_mini(app, a, b) for a, b in tiles], spacing=4), k.muted(" · ".join(extra), size=12)]
-        if v.get("points"):
-            body.append(k.muted(f"Za společné úrovně: {v['points']} bod(y) na ÚČ nebo základní obranu – zapiš "
-                                "v Upravit.", size=12))
-        if v.get("note"):
-            body.append(k.muted(v["note"], size=12, italic=True))
-        out.append(k.card(ft.Column(body, spacing=8)))
+        body = [head, ft.Row([_mini(app, a, b) for a, b in tiles], spacing=4)]
+        out.append(k.card(ft.Column(body, spacing=6)))
     return out
 
 
