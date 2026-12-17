@@ -82,7 +82,8 @@ def test_generator_both_systems_manual_and_auto(make_app):
     for sys_name in ("Dračí Hlídka", "Dračí doupě 1.6"):
         for mode in ("Automaticky", "Ručně"):
             app.ui["gen_sys"] = "dh" if sys_name == "Dračí Hlídka" else "drd"
-            app.ui["gen_mode"] = "auto" if mode == "Automaticky" else "manual"
+            app.ui["gen_mode"] = "auto" if mode == "Automaticky" else ("points" if sys_name == "Dračí Hlídka"
+                                                                      else "manual")
             start.reset_gen(app)
             app.go("generator")
             # zvýšit první vlastnost a ubrat poslední
@@ -1385,8 +1386,9 @@ def test_dh_dovednosti_pevne_a_vyber(make_app):
     torch = next(g for g in drd_vybava.GEAR if g[0].startswith("Pochod"))
     assert torch[0] == "Pochodeň" and torch[1] == 10 and torch[2] == "1 md"
     c = model.create_character("dh", "Rel", "Elf", "Hraničář", [10, 14, 12, 12, 10])
-    assert [(s["name"], s["level"]) for s in c["skills"]] == [("Přežití v přírodě", 3), ("První pomoc", 3),
-                                                              ("Znalost přírody", 3)]
+    assert [(s["name"], s["level"]) for s in c["skills"] if s["kind"] == "Blízká"] == [
+        ("Přežití v přírodě", 3), ("První pomoc", 3), ("Znalost přírody", 3)]
+    assert {s["name"] for s in c["skills"] if s["kind"] == "Profesní"} >= {"Lov", "Stopování"}
     assert c["skill_points"] == 3
     assert model.create_character("dh", "Ota", "Člověk", "Válečník", [12, 12, 12, 10, 10])["skill_points"] == 5
     assert dh.recommended_skills("Hraničář") == ["Jízda na zvířeti", "Plavání", "Zpracování zvěře"]
@@ -1673,3 +1675,42 @@ def test_postava_menu_zaloha_a_dvoji_smazani(make_app):
     second.actions[-1].on_click(Ev(second.actions[-1]))
     drain(page)
     assert c["id"] not in app.chars and d2["id"] in app.chars
+
+
+def test_dh_tvorba_postavy_podle_pravidel(make_app):
+    """DH s. 28–32: šest šestek je v pořádku, prohození hodů, drsnější varianta, vybavení a rodové schopnosti."""
+    from app.rules import dh
+    app, page = make_app()
+    app.render()
+    start.open_generator(app)
+    u = app.ui
+    u.update({"gen_sys": "dh", "gen_race": "Trpaslík", "gen_cls": "Válečník", "gen_mode": "own"})
+    start.reset_gen(app)
+    for i in range(5):
+        for _ in range(4):
+            start.step(app, i, +1)
+    assert u["gen_points"] == [6, 6, 6, 6, 6] and u["gen_attrs"] == [19, 11, 19, 11, 11]
+    # hod v aplikaci + prohození dvou vlastností klepnutím
+    u["gen_mode"] = "auto"
+    start.reset_gen(app)
+    app.go("generator")
+    before = list(u["gen_points"])
+    for idx in (0, 3):
+        row = next(x for x in walk(page.views) if getattr(x, "data", None) == f"genattr:{idx}")
+        row.on_click(Ev(row))
+        drain(page)
+    assert u["gen_points"][0] == before[3] and u["gen_points"][3] == before[0]
+    assert sorted(u["gen_rolls"][:5], reverse=True) == sorted(u["gen_points"], reverse=True)
+    # drsnější: 5 hodů popořadě
+    u["gen_mode"] = "harsh"
+    start.reset_gen(app)
+    assert len(u["gen_points"]) == 5 and all(1 <= x <= 6 for x in u["gen_points"])
+    # vybavení
+    c = model.create_character("dh", "Ulfi", "Trpaslík", "Válečník", [18, 9, 19, 10, 7])
+    names = {i["name"]: i for i in c["items"]}
+    assert {"Krátký meč", "Prošívaná zbroj", "Cestovní šaty", "Železná zásoba", "Lano (10 sáhů)"} <= set(names)
+    assert names["Pochodeň (světlo)"]["qty"] == 3 and c["money"]["zl"] == 2 and c["race_ability"] == "Vidění ve tmě"
+    d = model.create_character("dh", "Ulfi", "Trpaslík", "Válečník", [18, 9, 19, 10, 7], kit="vlastní")
+    assert d["items"] == [] and 31 <= d["money"]["zl"] <= 40
+    # obr: Hroší kůže +2 k ZO
+    assert dh.base_defense([12, 10, 12, 5, 5], 0, "Obr") == 2 and dh.base_defense([12, 10, 12, 5, 5], 0, "Člověk") == 0

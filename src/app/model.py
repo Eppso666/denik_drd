@@ -15,7 +15,9 @@ def new_id() -> str:
     return uuid.uuid4().hex[:12]
 
 
-def create_character(system: str, name: str, race: str, cls: str, attrs: list[int]) -> dict:
+def create_character(system: str, name: str, race: str, cls: str, attrs: list[int], kit: str = "doporučené") -> dict:
+    """kit (jen DH): „doporučené“ = doporučené vybavení a peníze dle povolání (DH s. 31),
+    „vlastní“ = jen 1k10 + 30 zl a vše si postava nakoupí sama (vybavení pro zkušenější hráče)."""
     r = rules(system)
     c: dict = {
         "id": new_id(),
@@ -53,14 +55,34 @@ def create_character(system: str, name: str, race: str, cls: str, attrs: list[in
         hp = dh.hit_points(attrs)
         c["hp_max"] = c["hp"] = hp
         c["death"] = dh.death_threshold(attrs)
-        c["money"]["zl"] = dh.start_money()
-        weapon, armor = dh.START_GEAR[cls]
-        wname, att, dmg, wdef, ranged = weapon
-        c["items"].append(item(wname, "Zbraň", equipped=True, attack=att, damage=dmg, defense=wdef, ranged=ranged, weight=2))
-        if armor:
-            c["items"].append(item(armor[0], "Zbroj", equipped=True, quality=armor[1], weight=6))
+        cat = {i["name"]: i for i in dh_vybava.catalog(race)}
+
+        def add(name: str, qty: int = 1, **extra) -> None:
+            src = cat.get(name, {"name": name, "category": "Ostatní", "weight": 0})
+            data = {key: src[key] for key in ("attack", "damage", "defense", "ranged", "quality", "price", "info",
+                                               "hands") if key in src}
+            data.update(extra)
+            c["items"].append(item(src["name"], src.get("category", "Ostatní"), qty=qty,
+                                   weight=float(src.get("weight", 0) or 0), **data))
+        c["race_ability"] = dh.RACE_ABILITIES.get(race, ("", "", 0))[0]
+        if kit == "vlastní":
+            c["money"]["zl"] = dh.start_money()
+        else:
+            weapon, armor = dh.START_GEAR[cls]
+            add(weapon[0], equipped=True)
+            if armor:
+                add(armor[0], equipped=True)
+            for n in dh.START_KIT:
+                add(n)
+            extra, money = dh.CLASS_KIT.get(cls, ([], 0))
+            for n, q in extra:
+                add(n, q)
+            c["money"]["zl"] = money
         for sname, lvl in dh.start_fixed_skills(cls):
             c["skills"].append({"name": sname, "attr": dh.SKILLS.get(sname, "OBR"), "level": lvl, "kind": "Blízká"})
+        from .rules import dh_povolani
+        for sname, attr in dh_povolani.prof_skills_for(cls, []):  # profesní dovednosti (3. stupeň)
+            c["skills"].append({"name": sname, "attr": attr, "level": 3, "kind": "Profesní"})
         # 3 dovednostní body na volitelné dovednosti (člověk +2 za rodovou schopnost Všestrannost), DH s. 32
         c["skill_points"] = dh.START_SKILL_POINTS + (2 if race == "Člověk" else 0)
         c["capacity"] = float(dh_vybava.carry_capacity(dh.bonus(attrs[0])))

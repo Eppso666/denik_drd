@@ -149,7 +149,7 @@ def defense_total(c: dict, parts: list[dict], off: set) -> int:
     wdef = sum(p["value"] for p in on if p["kind"] == "weapon")
     if c["system"] == "drd":
         return max(0, drd.bonus(c["attrs"][1]) + armor) + wdef + shield
-    return dh.defense_oc(c["attrs"], armor, wdef, shield)
+    return dh.defense_oc(c["attrs"], armor, wdef, shield, c.get("race"))
 
 
 def _weapon_tab(app, exploding: bool) -> list[ft.Control]:

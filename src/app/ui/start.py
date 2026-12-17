@@ -322,10 +322,16 @@ def reroll(app) -> None:
     s, race, cls, mode = app.ui["gen_sys"], app.ui["gen_race"], app.ui["gen_cls"], app.ui["gen_mode"]
     if s == "dh":
         if mode == "auto":
-            app.ui["gen_attrs"] = dh.generate_auto(race, cls)
+            app.ui["gen_rolls"] = dh.roll_attributes()
+            app.ui["gen_points"] = dh.default_assignment(app.ui["gen_rolls"][:5], cls)
+        elif mode == "harsh":
+            app.ui["gen_points"] = dh.roll_harsh()
+        elif mode == "own":
+            app.ui["gen_points"] = list(app.ui.get("gen_points") or [3, 3, 3, 3, 3])
         else:
             app.ui["gen_points"] = [4, 4, 4, 4, 4]
-            app.ui["gen_attrs"] = dh.finalize(app.ui["gen_points"], race, cls)
+        app.ui["gen_sel"] = None
+        app.ui["gen_attrs"] = dh.finalize(app.ui["gen_points"], race, cls)
     else:
         if mode == "auto":
             app.ui["gen_attrs"] = drd.generate_auto(race, cls)
@@ -343,7 +349,9 @@ def generator(app):
     r = SYS[s]
     races = list(r.RACES) if s == "dh" else list(r.RACE_RANGES)
     classes = list(r.CLASSES)
-    manual = u["gen_mode"] == "manual"
+    mode = u["gen_mode"]
+    manual = mode in ("manual", "own", "points")
+    DH_MODES = {"Hod v aplikaci": "auto", "Vlastní hod": "own", "Drsnější": "harsh", "20 bodů": "points"}
 
     def set_sys(v):
         u["gen_sys"] = "dh" if v == dh.NAME else "drd"
@@ -362,9 +370,23 @@ def generator(app):
         app.refresh()
 
     def set_mode(v):
-        u["gen_mode"] = "manual" if v == "Ručně" else "auto"
+        u["gen_mode"] = DH_MODES.get(v, "auto") if s == "dh" else ("manual" if v == "Ručně" else "auto")
         reroll(app)
         app.refresh()
+
+    def pick(i):
+        def h(e):
+            sel = u.get("gen_sel")
+            if sel is None or sel == i:
+                u["gen_sel"] = None if sel == i else i
+            else:
+                pts = list(u["gen_points"])
+                pts[sel], pts[i] = pts[i], pts[sel]
+                u["gen_points"] = pts
+                u["gen_sel"] = None
+                u["gen_attrs"] = dh.finalize(pts, u["gen_race"], u["gen_cls"])
+            app.refresh()
+        return h
 
     def on_name(e):
         u["gen_name"] = e.control.value
@@ -393,8 +415,24 @@ def generator(app):
 
     rows: list[ft.Control] = []
     left = 0
-    if s == "dh" and manual:
+    if s == "dh" and mode == "points":
         left = dh.POINT_POOL - sum(u["gen_points"])
+    if s == "dh" and mode in ("auto", "harsh"):
+        for i, a in enumerate(r.ATTRS):
+            val = u["gen_attrs"][i]
+            on = u.get("gen_sel") == i
+            sub = f"k6 {u['gen_points'][i]} + rodový {dh.RACES[u['gen_race']][i]}" + (
+                " + 3" if a in dh.CLASSES[u['gen_cls']] else "")
+            row = ft.Row([
+                ft.Column([k.text(f"{a}  ·  oprava {fmt(r.bonus(val))}", size=16, weight=ft.FontWeight.BOLD),
+                           k.muted(sub)], spacing=2, expand=True),
+                k.text(str(val), size=21, weight=ft.FontWeight.BOLD, head=True, color=l.hi if on else None),
+                *([ft.Icon(ft.Icons.SWAP_VERT, size=22, color=l.hi if on else l.muted)] if mode == "auto" else []),
+            ], vertical_alignment=ft.CrossAxisAlignment.CENTER)
+            rows.append(ft.Container(row, on_click=pick(i) if mode == "auto" else None, ink=mode == "auto",
+                                     padding=ft.Padding.symmetric(vertical=4, horizontal=6),
+                                     border=ft.Border.all(1, l.hi) if on else None,
+                                     border_radius=ft.BorderRadius.all(l.radius), data=f"genattr:{i}"))
     if manual:
         for i, a in enumerate(r.ATTRS):
             val = u["gen_attrs"][i]
@@ -403,8 +441,8 @@ def generator(app):
                 n, add = drd.range_dice(lo, hi)
                 sub = f"rozsah {lo}–{hi} ({n}k6{fmt(add) if add else ''})"
             else:
-                sub = f"body {u['gen_points'][i]} + rodový {dh.RACES[u['gen_race']][i]}" + (
-                    " + 3" if a in dh.CLASSES[u['gen_cls']] else "")
+                sub = f"{'body' if mode == 'points' else 'k6'} {u['gen_points'][i]} + rodový " \
+                      f"{dh.RACES[u['gen_race']][i]}" + (" + 3" if a in dh.CLASSES[u['gen_cls']] else "")
             rows.append(k.stepper(val, lambda e, i=i: step(app, i, -1), lambda e, i=i: step(app, i, +1),
                                   label=f"{a}  ·  oprava {fmt(r.bonus(val))}", sub=sub))
     boxes = ft.Row([
@@ -413,15 +451,31 @@ def generator(app):
         for i, a in enumerate(r.ATTRS)], spacing=6)
 
     if s == "dh":
-        hint = (f"Rozděl {dh.POINT_POOL} bodů (do každé vlastnosti 1–6). Zbývá: {left}." if manual else
-                "6× k6, nejnižší hod se škrtá, zbylé se rozdělí. Přičten rodový základ a +3 k dominantním vlastnostem.")
+        if mode == "auto":
+            rl = u.get("gen_rolls") or []
+            hint = (f"Hozeno 6× k6: {', '.join(map(str, rl[:5]))} (škrtnuto {rl[5] if len(rl) > 5 else '–'}). "
+                    "Nejvyšší čísla jsou u dominantních vlastností – klepnutím na dvě vlastnosti je prohodíš. "
+                    "Přičten rodový základ a +3 k dominantním (DH s. 28).")
+        elif mode == "own":
+            hint = ("Hoď si 6× k6, nejnižší škrtni a zbylých pět zadej k vlastnostem podle sebe (každé 1–6). "
+                    "Rodový základ a +3 k dominantním se přičtou samy (DH s. 28).")
+        elif mode == "harsh":
+            hint = ("Drsnější varianta po dohodě s PJ: jen 5× k6 a čísla jdou popořadě SIL, OBR, ODO, INT, CHAR "
+                    "(DH s. 28).")
+        else:
+            hint = (f"Alternativní způsob pro zkušenější hráče: rozděl {dh.POINT_POOL} bodů, do každé vlastnosti "
+                    f"1–6 (DH s. 30). Zbývá: {left}.")
     else:
         hint = ("Zadej hodnoty, které jsi hodil fyzickými kostkami (v povoleném rozsahu)." if manual else
                 "Vlastnosti hozeny podle tabulek rasy a povolání.")
 
+    kit = u.get("gen_kit") or "doporučené"
     if s == "dh":
         hp = dh.hit_points(u["gen_attrs"])
-        summary = f"Životy {hp} · hranice smrti {dh.death_threshold(u['gen_attrs'])} · peníze 1k10+30 zl"
+        ab = dh.RACE_ABILITIES.get(u["gen_race"], ("", "", 0))
+        money = "1k10 + 30 zl" if kit == "vlastní" else f"{dh.CLASS_KIT.get(u['gen_cls'], ([], 0))[1]} zl"
+        summary = (f"Životy {hp} · hranice smrti {dh.death_threshold(u['gen_attrs'])} · peníze {money} · "
+                   f"rodová schopnost {ab[0]}: {ab[1]}")
     else:
         hp = drd.hit_points(u["gen_cls"], u["gen_attrs"])
         summary = f"Životy na 1. úrovni {hp} (základ {drd.HP_TABLE[u['gen_cls']][0]} + oprava ODL)"
@@ -464,16 +518,32 @@ def generator(app):
             k.muted(drd.class_note(cls), size=12),
         ], spacing=8))]
 
-    can_create = not (s == "dh" and manual and left != 0)
+    can_create = not (s == "dh" and mode == "points" and left != 0)
 
     def create(e):
-        c = model.create_character(s, u.get("gen_name", ""), u["gen_race"], u["gen_cls"], u["gen_attrs"])
+        c = model.create_character(s, u.get("gen_name", ""), u["gen_race"], u["gen_cls"], u["gen_attrs"], kit=kit)
         app.add_character(c)
         app.go("start")
         app.toast(f"Postava {c['name']} byla vytvořena.")
 
     attr_head = k.section("Vlastnosti", icon=ft.Icons.CASINO_OUTLINED,
                           trailing=None if manual else k.link("Hodit znovu", lambda e: (reroll(app), app.refresh())))
+    if s == "dh":
+        mode_pills = k.pills(list(DH_MODES), next(kk for kk, vv in DH_MODES.items() if vv == mode), set_mode)
+        kit_rows = [k.section("Vybavení", icon=ft.Icons.BACKPACK_OUTLINED),
+                    k.pills(["Doporučené vybavení", "Nakoupím sám"],
+                            "Nakoupím sám" if kit == "vlastní" else "Doporučené vybavení",
+                            lambda v: (u.update(gen_kit="vlastní" if v == "Nakoupím sám" else "doporučené"),
+                                       app.refresh()), wrap=False),
+                    k.muted("Doporučené: zbraň (a zbroj) povolání, základní výstroj (šaty, měšec, deka, torna, železná "
+                            "zásoba, měch, obvazy, křesadlo), věci podle povolání a peníze z tabulky (DH s. 31). "
+                            if kit != "vlastní" else
+                            "Pro zkušenější hráče: jen 1k10 + 30 zlatých, zbraň, zbroj i výstroj si nakoupíš "
+                            "v Batohu → Z pravidel (DH s. 32).", size=12)]
+    else:
+        mode_pills = k.pills(["Podle pravidel", "Ručně"], "Ručně" if manual else "Podle pravidel", set_mode,
+                             wrap=False)
+        kit_rows = []
     controls = [
         k.muted("Vyber hru – aplikace se přizpůsobí pravidlům i vzhledem.", size=14),
         ft.Row([sys_card("drd"), sys_card("dh")], spacing=10),
@@ -482,10 +552,11 @@ def generator(app):
         k.section("Povolání"), k.pills(classes, u["gen_cls"], set_cls),
         attr_head,
         boxes,
-        k.pills(["Podle pravidel", "Ručně"], "Ručně" if manual else "Podle pravidel", set_mode, wrap=False),
+        mode_pills,
         k.muted(hint, size=12),
         *rows,
         k.muted(summary, size=13),
+        *kit_rows,
         *class_card,
         ft.Container(height=6),
         ft.Row([k.button("Vytvořit postavu" if can_create else f"Rozděl ještě {left} bodů", create,
@@ -501,7 +572,7 @@ def step(app, i: int, delta: int) -> None:
         nv = pts[i] + delta
         if nv < dh.POINT_MIN or nv > dh.POINT_MAX:
             return
-        if delta > 0 and sum(pts) >= dh.POINT_POOL:
+        if u["gen_mode"] == "points" and delta > 0 and sum(pts) >= dh.POINT_POOL:
             return
         pts[i] = nv
         u["gen_points"] = pts

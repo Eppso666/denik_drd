@@ -114,11 +114,7 @@ def bonus(value: int) -> int:
 
 def generate_auto(race: str, cls: str, rng: random.Random | None = None) -> list[int]:
     """6× k6, nejnižší se škrtne, zbylých 5 se rozdělí (nejvyšší do dominantních), + rodový základ + 3 k dominantním."""
-    rolls = sorted((d(6, rng) for _ in range(6)), reverse=True)[:5]
-    dom = CLASSES[cls]
-    order = [a for a in ATTRS if a in dom] + [a for a in ATTRS if a not in dom]
-    assigned = dict(zip(order, rolls))
-    return finalize([assigned[a] for a in ATTRS], race, cls)
+    return finalize(default_assignment(roll_attributes(rng)[:5], cls), race, cls)
 
 
 def finalize(points: list[int], race: str, cls: str) -> list[int]:
@@ -128,8 +124,59 @@ def finalize(points: list[int], race: str, cls: str) -> list[int]:
     return [p + b + (3 if ATTRS[i] in dom else 0) for i, (p, b) in enumerate(zip(points, base))]
 
 
-POINT_POOL = 20  # alternativní tvorba: 20 bodů, do každé vlastnosti 1–6
+POINT_POOL = 20  # alternativní tvorba (DH s. 30): 20 bodů, do každé vlastnosti 1–6
 POINT_MIN, POINT_MAX = 1, 6
+
+
+def roll_attributes(rng: random.Random | None = None) -> list[int]:
+    """Základní způsob (DH s. 28): 6× k6 – vrací všech šest hodů od nejvyššího (poslední se škrtá)."""
+    return sorted((d(6, rng) for _ in range(6)), reverse=True)
+
+
+def default_assignment(kept: list[int], cls: str) -> list[int]:
+    """Rozdělení ponechaných pěti hodů: nejvyšší do dominantních vlastností povolání (hráč je může prohodit)."""
+    dom = CLASSES[cls]
+    order = [a for a in ATTRS if a in dom] + [a for a in ATTRS if a not in dom]
+    vals = sorted(kept, reverse=True)[:5]
+    assigned = dict(zip(order, vals))
+    return [assigned[a] for a in ATTRS]
+
+
+def roll_harsh(rng: random.Random | None = None) -> list[int]:
+    """„Drsnější“ varianta po dohodě s PJ (DH s. 28): jen 5× k6 a čísla jdou popořadě SIL, OBR, ODO, INT, CHAR."""
+    return [d(6, rng) for _ in range(5)]
+
+
+# Rodové zvláštní schopnosti (DH s. 18–22): název, krátká připomínka vlastními slovy, strana
+RACE_ABILITIES: dict[str, tuple[str, str, int]] = {
+    "Barbar": ("Houževnatost", "Kdykoli se léčí (jakýmkoli způsobem), získá 2 životy navíc.", 19),
+    "Člověk": ("Všestrannost", "2 dovednostní body navíc na začátku hry i při každém postupu na další úroveň.", 20),
+    "Elf": ("Orlí zrak", "+2 ke všem ověřením ostrého zraku (Postřeh, Stopování…); ne k útoku ani obraně.", 20),
+    "Gnóm": ("Zručnost", "+2 ke všem akcím jemné práce rukou (Řemesla, Umění, Mechanika, zámky…); "
+                         "ne k akcím celého těla.", 21),
+    "Obr": ("Hroší kůže", "+2 k Základní obraně (ZO) – už započteno v obraně.", 21),
+    "Půlčík": ("Tichošlápek", "+2 ke všem nenápadným přesunům (Plížení, tichý pohyb); ne s hlučnou výbavou "
+                             "nebo v botách.", 22),
+    "Trpaslík": ("Vidění ve tmě", "Vidí i v naprosté tmě do 30 sáhů (v odstínech šedi).", 22),
+}
+RACE_ZO = {"Obr": 2}
+RACE_HEAL_BONUS = {"Barbar": 2}
+RACE_LEVEL_SKILL_POINTS = {"Člověk": 2}
+
+# Doporučené vybavení pro začínající hráče (DH s. 31): společné + podle povolání, peníze podle povolání
+START_KIT = ["Cestovní šaty", "Měšec", "Deka", "Kožená torna", "Železná zásoba", "Měch na vodu", "Obvazy",
+             "Křesadlo"]
+CLASS_KIT: dict[str, tuple[list[tuple[str, int]], int]] = {
+    "Válečník": ([("Pochodeň (světlo)", 3), ("Lano (10 sáhů)", 1)], 2),
+    "Hraničář": ([("Lano (10 sáhů)", 1), ("Lucerna", 1), ("Láhev oleje", 1), ("Toulec na šípy / šipky", 1),
+                  ("Šíp (obyčejný)", 20)], 14),
+    "Alchymista": ([("Alchymistická truhla (základní)", 1), ("Flakón", 5), ("Kotlík", 1),
+                    ("Toulec na šípy / šipky", 1), ("Šipka (obyčejná)", 20)], 5),
+    "Kouzelník": ([("Křída", 1), ("Psací potřeby", 1), ("Pergamen", 1)], 22),
+    "Zloděj": ([("Velký vak", 1), ("Zlodějské vybavení", 1), ("Zrcátko", 1), ("Toulec na šípy / šipky", 1),
+                ("Šipka (obyčejná)", 20)], 17),
+    "Klerik": ([("Svěcená voda", 1), ("Obvazy", 1), ("Jehla a nit", 1)], 23),
+}
 
 
 def hit_points(attrs: list[int]) -> int:
@@ -165,19 +212,19 @@ def weapon_uc(weapon: dict, attrs: list[int]) -> int:
     return int(weapon.get("attack", 0)) + bonus(attrs[idx])
 
 
-def base_defense(attrs: list[int], armor_quality: int) -> int:
-    """ZO = OBR + kvalita zbroje."""
-    return bonus(attrs[1]) + armor_quality
+def base_defense(attrs: list[int], armor_quality: int, race: str | None = None) -> int:
+    """ZO = OBR + kvalita zbroje (+2 obr – rodová schopnost Hroší kůže, DH s. 21)."""
+    return bonus(attrs[1]) + armor_quality + RACE_ZO.get(race or "", 0)
 
 
-def defense_oc(attrs: list[int], armor_quality: int, weapon_def: int, shield: int) -> int:
+def defense_oc(attrs: list[int], armor_quality: int, weapon_def: int, shield: int, race: str | None = None) -> int:
     """OČ = ZO + obrana zbraně + štít (boj tváří v tvář)."""
-    return base_defense(attrs, armor_quality) + weapon_def + shield
+    return base_defense(attrs, armor_quality, race) + weapon_def + shield
 
 
-def ranged_defense(attrs: list[int], armor_quality: int, shield: int) -> int:
+def ranged_defense(attrs: list[int], armor_quality: int, shield: int, race: str | None = None) -> int:
     """Obrana proti střelbě = ZO + štít."""
-    return base_defense(attrs, armor_quality) + shield
+    return base_defense(attrs, armor_quality, race) + shield
 
 
 def wound(attack_total: int, defense_total: int, weapon_damage: int) -> int:

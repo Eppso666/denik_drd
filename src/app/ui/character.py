@@ -47,14 +47,18 @@ def postava(app):
     ], spacing=14, vertical_alignment=ft.CrossAxisAlignment.END)
 
     def change_hp(sign: int):
+        tough = dh.RACE_HEAL_BONUS.get(c.get("race"), 0) if is_dh and sign > 0 else 0
+
         def save(v):
-            n = int(v["n"])
+            n = int(v["n"]) + (tough if v.get("tough", True) else 0)
             c["hp"] = max(c.get("death", 0) if is_dh else -99, min(c["hp_max"], c["hp"] + sign * n))
             model.add_history(c, "Zranění" if sign < 0 else "Léčení", f"{'−' if sign < 0 else '+'}{n}")
             app.save(c)
             app.refresh()
-        app.form("Zranění" if sign < 0 else "Léčení", [("n", "Počet životů", 1, "int")], save,
-                 save_label="Potvrdit")
+        fields = [("n", "Počet životů", 1, "int")]
+        if tough:
+            fields.append(("tough", f"Houževnatost: +{tough} životy navíc při každém léčení", True, "bool"))
+        app.form("Zranění" if sign < 0 else "Léčení", fields, save, save_label="Potvrdit")
 
     def change_mana(sign: int):
         def save(v):
@@ -66,8 +70,26 @@ def postava(app):
 
     def rest(e):
         if is_dh:
-            c["mana"] = c["mana_max"]
-            app.toast("Mana doplněna na maximum.")
+            # Spánek 8 h (DH s. 177–178, 188): +2 životy (barbar +2 Houževnatost), −10 bodů únavy;
+            # duševní síla hraničáře a mana kouzelníka (po meditaci) se doplní. Přízeň klerika obnovují modlitby,
+            # manu alchymisty destilace, adrenalin válečníka po boji vyprchá.
+            gain = 2 + dh.RACE_HEAL_BONUS.get(c.get("race"), 0)
+            c["hp"] = min(c["hp_max"], c["hp"] + gain)
+            c["fatigue"] = max(0, int(c.get("fatigue", 0)) - 10)
+            msg = f"Spánek 8 h: +{gain} životy, únava −10"
+            if c["cls"] in ("Hraničář", "Kouzelník"):
+                c["mana"] = c["mana_max"]
+                msg += f", {(c.get('mana_name') or 'mana').lower()} doplněna" + (" (po meditaci)"
+                                                                                  if c["cls"] == "Kouzelník" else "")
+            elif c["cls"] == "Klerik":
+                msg += " · přízeň obnovují modlitby (+⅓ maxima za modlitbu)"
+            elif c["cls"] == "Alchymista":
+                msg += " · manu získáš destilací"
+            elif c["cls"] == "Válečník":
+                c["mana"] = 0
+                msg += " · adrenalin vyprchal"
+            model.add_history(c, "Spánek", f"+{gain} ž")
+            app.toast(msg + ".")
         else:
             c["hp"] = min(c["hp_max"], c["hp"] + 2)
             msg = "Odpočinek: +2 životy"
@@ -105,7 +127,8 @@ def postava(app):
                ibtn([(ft.Icons.ADD, 14, l.ink), (ft.Icons.FAVORITE, 20, l.hp)], "Léčit (přidat životy)",
                     lambda e: change_hp(+1), "btn:lecit"),
                ibtn([(ft.Icons.BEDTIME_OUTLINED, 22, l.ink)],
-                    "Odpočinek" + (" – doplní manu" if is_dh else " – +2 životy, po vyspání magenergie"),
+                    "Odpočinek" + (" (spánek 8 h) – +2 životy, únava −10, hraničáři a kouzelníkovi doplní manu" if is_dh
+                                   else " – +2 životy, po vyspání magenergie"),
                     rest, "btn:odpocinek")]
     if show_mana:
         btn_row += [ibtn([(ft.Icons.REMOVE, 14, l.ink), (ft.Icons.AUTO_AWESOME, 20, l.mana)], f"− {mana_word} (utratit)",
@@ -161,6 +184,9 @@ def postava(app):
             info += f" · přesvědčení {al[1].lower()}"
     extra: list[ft.Control] = []
     sp = drd.race_special(c["race"]) if not is_dh else None
+    if is_dh and c["race"] in dh.RACE_ABILITIES:
+        ab = dh.RACE_ABILITIES[c["race"]]
+        sp = (ab[0], ab[1], f"DH s. {ab[2]}")
     if sp:
         extra.append(ft.Row([ft.Icon(ft.Icons.VISIBILITY_OUTLINED, size=16, color=l.orn),
                              k.text(f"{sp[0]}: ", size=13, weight=ft.FontWeight.BOLD),
@@ -174,7 +200,8 @@ def postava(app):
     arm = model.armor_quality(c)
     shield = model.shield_bonus(c)
     if is_dh:
-        foot = (f"ZO {dh.base_defense(c['attrs'], arm)} (OBR + zbroj {arm}) · štít {fmt(shield)} · "
+        foot = (f"ZO {dh.base_defense(c['attrs'], arm, c.get('race'))} (OBR + zbroj {arm}"
+                + (" + Hroší kůže 2" if c.get("race") == "Obr" else "") + f") · štít {fmt(shield)} · "
                 f"iniciativa OBR {fmt(dh.bonus(c['attrs'][1]))} + k6")
     else:
         foot = (f"OČ {model.oc_sheet(c)} (kvalita zbroje {arm} + OBR {fmt(drd.bonus(c['attrs'][1]))}) · "
@@ -488,7 +515,8 @@ def open_postup(app) -> None:
         table = drd.class_mana(c["cls"], c["level"] + 1, c["attrs"], c.get("branch"))
     else:
         table = dh.class_mana(c["cls"], c["level"] + 1, c["attrs"])
-        w["skill_points"] = c.get("skill_points", 0) + dh.SKILL_POINTS.get(c["cls"], 3) * (c["level"] + 1)
+        w["skill_points"] = (c.get("skill_points", 0) + dh.SKILL_POINTS.get(c["cls"], 3) * (c["level"] + 1)
+                             + dh.RACE_LEVEL_SKILL_POINTS.get(c.get("race"), 0))  # člověk: Všestrannost +2
         w["attr_up"] = []
     if table:
         w["mana_max"] = max(c["mana_max"], table)

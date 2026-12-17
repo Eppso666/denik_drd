@@ -11,6 +11,9 @@ CHANGES: dict[str, list[str]] = {
         "destilace many), společníci hraničáře a kouzelníka.",
         "Dračí hlídka: situace v boji, kritický útok, krvácení a první pomoc; Kostky → Nehody a únava (pád, tonutí, "
         "únava); Stůl PJ → Dračí hlídka (pasti, vichry many, cestování, průzkum podzemí).",
+        "Dračí hlídka – tvorba postavy podle pravidel: hod 6× k6 s prohozením čísel, vlastní hod, drsnější varianta "
+        "i 20 bodů; doporučené vybavení a peníze dle povolání (nebo 1k10 + 30 zl a nákup); rodové schopnosti "
+        "(Hroší kůže +2 ZO, Všestrannost +2 body i při postupu, Houževnatost +2 při léčení…).",
         "Dračí hlídka: nová postava má pevné dovednosti (3), další si hráč vybírá za dovednostní body. "
         "DrD: pochodně se kupují po kusech.",
     ],
