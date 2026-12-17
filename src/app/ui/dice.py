@@ -12,9 +12,12 @@ from .kit import column
 
 
 def _push(app, label: str, value, detail: str, color: str, die: str = "6", head: str | None = None,
-          free: bool = False) -> None:
-    """Výsledek hodu: uloží se do historie a ukáže v kartě výsledku s tvarem hozené kostky."""
+          free: bool = False, top: bool = False) -> None:
+    """Výsledek hodu: uloží se do historie a ukáže v kartě výsledku s tvarem hozené kostky.
+    top=True: stránka se po hodu vrátí nahoru, ať je výsledek vidět (hod na dovednost / schopnost)."""
     c = app.char
+    if top:
+        app._scroll_top = True
     app.ui["dice_last"] = {"label": label, "value": str(value), "detail": detail, "color": color,
                            "char": c["id"], "die": die, "head": head, "free": free}
     model.add_history(c, label.capitalize(), str(value))
@@ -289,6 +292,7 @@ def kostky(app):
         options = [s["name"] for s in c["skills"]]
         if sel not in options and sel not in dh.ATTRS:
             sel = options[0] if options else "OBR"
+        app.ui["dice_skill"] = sel
         diff = app.ui.get("dice_diff", 8)
         adv = app.ui.get("dice_adv", 0)
         rows = []
@@ -326,7 +330,7 @@ def kostky(app):
             mod = f" {fmt(adv * dh.ADVANTAGE)}" if adv else ""
             _push(app, f"Ověření · {name}", total,
                   f"k10 ({kk}) {fmt(b)} {attr}" + (f" + stupeň {lvl}" if lvl else "") + mod +
-                  f" – {'Úspěch' if ok else 'Neúspěch'} (obtížnost {diff})", l.ok if ok else l.bad, die="10")
+                  f" – {'Úspěch' if ok else 'Neúspěch'} (obtížnost {diff})", l.ok if ok else l.bad, die="10", top=True)
         body.append(k.button(f"Hodit k10 · {sel}", roll_skill))
 
     elif tab == "Souboj":
@@ -353,7 +357,7 @@ def kostky(app):
                 p, _ = drd.percent(chance)
                 ok, txt = drd.pct_text(p, chance, c["level"])
                 head, _, rest = txt.partition(" – ")
-                _push(app, a["name"], p, rest or txt, l.ok if ok else l.bad, die="%", head=head)
+                _push(app, a["name"], p, rest or txt, l.ok if ok else l.bad, die="%", head=head, top=True)
             body.append(k.button(f"Hodit k% · {a['name']} · {chance} %", roll_pct, icon=ft.Icons.CASINO_OUTLINED,
                                  height=54))
 

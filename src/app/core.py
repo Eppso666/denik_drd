@@ -531,6 +531,19 @@ class App:
         self._col.scroll_interval = 50
 
     def _restore_scroll(self) -> None:
+        if getattr(self, "_scroll_top", False):
+            self._scroll_top = False
+            self._scroll.pop(self.screen, None)
+            col = self._col
+
+            async def to_top() -> None:
+                try:
+                    await col.scroll_to(offset=0, duration=250)
+                except Exception:  # pragma: no cover - ovládací prvek ještě není na stránce
+                    pass
+            if col is not None:
+                self.run(to_top())
+            return
         off = self._scroll.get(self.screen, 0)
         if self._col is not None and off > 0:
             try:
