@@ -1,6 +1,8 @@
 """Společné obrazovky: výběr postavy a generátor postavy."""
 from __future__ import annotations
 
+import asyncio
+
 import hmac
 import os
 import time
@@ -229,7 +231,7 @@ def open_campaign(app, camp: dict) -> None:
 
 def character_card(app, c: dict) -> ft.Control:
     """Karta postavy podle návrhu: kulatý odznak, jméno, rasa · povolání · úroveň, pruh se jménem hry, šipka.
-    Smazání: podržet prst na kartě."""
+    Podržení prstu (myši) na kartě: záloha postavy nebo smazání (s dvojím potvrzením)."""
     k = app.kit
     l = app.look
     own = theme.for_system(c["system"])
@@ -237,10 +239,33 @@ def character_card(app, c: dict) -> ft.Control:
     avatar = avatar_ui.avatar(app, c, 56, 28, own.orn, own.bg2, border=3, font_family=k.hf)
 
     def delete(e):
-        async def do():
+        async def really():
             await app.delete_character(c["id"])
             app.render()
-        app.confirm("Smazat postavu?", f"{c['name']} bude smazán i s deníkem a obrázky.", do)
+
+        async def ask_again():
+            await asyncio.sleep(0.45)  # první dialog se musí dozavírat
+            app.confirm("Opravdu smazat?", f"Postava {c['name']} se nenávratně smaže. Pokud nemáš zálohu, "
+                        "nepůjde obnovit.", really, yes_label="Ano, smazat")
+        app.confirm("Smazat postavu?", f"{c['name']} bude smazán i s deníkem a obrázky.", ask_again)
+
+    def menu(e):
+        def act(fn):
+            def h(ev):
+                app.close_dialog()
+                fn(ev)
+            return h
+        k_ = app.kit
+        app.page.show_dialog(ft.AlertDialog(
+            title=k_.text(c["name"], size=19, weight=ft.FontWeight.BOLD, head=True), bgcolor=l.card,
+            content=ft.Column([
+                k_.muted(f"{c['race']} · {c['cls']} · {c['level']}. úroveň", size=13),
+                k_.button("Zálohovat postavu", act(lambda ev: backup.export_char_backup(app, c)), primary=False,
+                          icon=ft.Icons.DOWNLOAD, height=44),
+                k_.button("Smazat postavu", act(lambda ev: app.run(_later(delete, ev))), primary=False,
+                          icon=ft.Icons.DELETE_OUTLINE, height=44),
+            ], spacing=10, tight=True, width=300),
+            actions=[ft.TextButton("Zavřít", on_click=lambda ev: app.close_dialog())], data="char-menu"))
 
     camp = c.get("campaign")
     bar_text = "DrD 1.6" if c["system"] == "drd" else r.SHORT
@@ -263,8 +288,14 @@ def character_card(app, c: dict) -> ft.Control:
                         gradient=ft.LinearGradient(begin=ft.Alignment.CENTER_LEFT, end=ft.Alignment.CENTER_RIGHT,
                                                    colors=[own.bg2, l.card], stops=[0.0, 0.7]),
                         border=ft.Border.all(1, own.frame), shadow=[ft.BoxShadow(blur_radius=12, color=own.glow)],
-                        on_click=lambda e: app.open_character(c["id"]), on_long_press=delete, ink=True,
-                        tooltip="Podrž prst pro smazání", data="char:" + c["id"])
+                        on_click=lambda e: app.open_character(c["id"]), on_long_press=menu, ink=True,
+                        tooltip="Podrž pro zálohu nebo smazání", data="char:" + c["id"])
+
+
+async def _later(fn, ev) -> None:
+    """Otevře další dialog až po dozavření předchozího."""
+    await asyncio.sleep(0.45)
+    fn(ev)
 
 
 # --- generátor ---------------------------------------------------------------

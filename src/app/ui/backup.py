@@ -43,6 +43,35 @@ async def build_backup(app) -> bytes:
     return json.dumps(payload, ensure_ascii=False).encode("utf-8")
 
 
+async def build_char_backup(app, c: dict) -> bytes:
+    """Záloha jedné postavy (i s jejími obrázky) – na přenos do jiného zařízení nebo jako pojistka."""
+    images: dict[str, str] = {}
+    for ref in image_refs(c):
+        data = app.images.get(ref) or await app.store.load_image(ref)
+        if data:
+            images[ref] = base64.b64encode(data).decode("ascii")
+    payload = {
+        "app": "denik-dobrodruha", "format": FORMAT, "exported": time.strftime("%Y-%m-%d %H:%M"), "single": True,
+        "order": [c["id"]], "chars": [c], "gm": [], "bestiary": {}, "settings": {}, "images": images,
+    }
+    return json.dumps(payload, ensure_ascii=False).encode("utf-8")
+
+
+def export_char_backup(app, c: dict) -> None:
+    async def run():
+        raw = await build_char_backup(app, c)
+        safe = "".join(ch for ch in c["name"] if ch.isalnum() or ch in " -_").strip().replace(" ", "_") or "postava"
+        name = f"{safe}-zaloha-{time.strftime('%Y-%m-%d')}.json"
+        try:
+            await app.picker.save_file(dialog_title="Uložit zálohu postavy", file_name=name, src_bytes=raw,
+                                       file_type=ft.FilePickerFileType.CUSTOM, allowed_extensions=["json"])
+        except Exception as ex:  # pragma: no cover - závisí na platformě
+            app.toast(f"Zálohu se nepodařilo uložit: {ex}")
+            return
+        app.toast(f"Záloha postavy {c['name']} je připravená ({max(1, len(raw) // 1024)} kB).")
+    app.run(run())
+
+
 def parse_backup(raw: bytes) -> dict:
     data = json.loads(raw.decode("utf-8"))
     if not isinstance(data, dict) or data.get("app") != "denik-dobrodruha" or not isinstance(data.get("chars"), list):
@@ -157,6 +186,14 @@ def import_backup(app) -> None:
                 app.toast(f"Obnoveno {count} postav ze zálohy {data.get('exported', '')}.")
                 app.refresh()
             app.run(do())
+        if data.get("single") and data["chars"]:
+            nm = data["chars"][0].get("name", "?")
+            exists = data["chars"][0].get("id") in app.chars
+            app.confirm("Obnovit postavu?",
+                        f"Záloha postavy {nm} z {data.get('exported', '?')}. " +
+                        ("Postava už v zařízení je – přepíše se verzí ze zálohy." if exists else
+                         "Postava se přidá mezi tvé postavy."), go, yes_label="Obnovit")
+            return
         app.confirm("Obnovit ze zálohy?",
                     f"Záloha z {data.get('exported', '?')} obsahuje {n} postav. Postavy se stejným id se přepíšou "
                     "verzí ze zálohy, ostatní zůstanou.", go, yes_label="Obnovit")

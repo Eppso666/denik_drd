@@ -1623,3 +1623,53 @@ def test_drd_vaha_v_mincich(make_app):
     assert inv.wtext(c, 18) == "360 mn" and inv.win(c, 360) == 18
     d = model.create_character("dh", "Hrana", "Barbar", "Hraničář", [14, 14, 14, 10, 8])
     assert inv.wtext(d, 3) == "3 lb"
+
+
+def test_postava_menu_zaloha_a_dvoji_smazani(make_app):
+    import asyncio
+    import json as _json
+    from app.ui import backup
+    app, page = make_app()
+    c = model.create_character("dh", "Hrana", "Barbar", "Hraničář", [14, 14, 14, 10, 8])
+    d2 = model.create_character("drd", "Elwin", "Elf", "Kouzelník", [9, 14, 10, 17, 13])
+    app.add_character(c)
+    app.add_character(d2)
+    app.go("start")
+    saved = {}
+
+    async def save_file(**kw):
+        saved.update(kw)
+    app.picker.save_file = save_file
+    card = next(x for x in walk(page.views) if getattr(x, "data", None) == "char:" + c["id"])
+    card.on_long_press(Ev(card))
+    menu = page.dialogs[-1]
+    assert menu.data == "char-menu"
+    btn = next(x for x in walk(menu) if getattr(x, "on_click", None)
+               and any(str(getattr(y, "value", "")) == "Zálohovat postavu" for y in walk(x)))
+    btn.on_click(Ev(btn))
+    drain(page)
+    data = _json.loads(saved["src_bytes"].decode())
+    assert data["single"] and [x["name"] for x in data["chars"]] == ["Hrana"]
+    assert saved["file_name"].startswith("Hrana-zaloha-")
+    # obnova jedné postavy
+    del app.chars[c["id"]]
+    app.order.remove(c["id"])
+    asyncio.run(backup.restore(app, backup.parse_backup(saved["src_bytes"])))
+    assert c["id"] in app.chars and d2["id"] in app.chars
+    # smazání: dvě potvrzení
+    app.go("start")
+    card = next(x for x in walk(page.views) if getattr(x, "data", None) == "char:" + c["id"])
+    card.on_long_press(Ev(card))
+    menu = page.dialogs[-1]
+    btn = next(x for x in walk(menu) if getattr(x, "on_click", None)
+               and any(str(getattr(y, "value", "")) == "Smazat postavu" for y in walk(x)))
+    btn.on_click(Ev(btn))
+    drain(page)
+    first = page.dialogs[-1]
+    first.actions[-1].on_click(Ev(first.actions[-1]))
+    drain(page)
+    second = page.dialogs[-1]
+    assert "Opravdu" in str(second.title.value) and c["id"] in app.chars
+    second.actions[-1].on_click(Ev(second.actions[-1]))
+    drain(page)
+    assert c["id"] not in app.chars and d2["id"] in app.chars
