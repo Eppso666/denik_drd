@@ -249,12 +249,55 @@ def postava(app):
         *spell_block,
         *skills_block,
     ]
+    controls = fold_sections(app, controls)
     actions = [ft.IconButton(ft.Icons.PRINT_OUTLINED, icon_color=l.ink, tooltip="Tisk / export listu postavy",
                              on_click=lambda e: sheet.export_sheet(app, c)),
                ft.IconButton(ft.Icons.EDIT_OUTLINED, icon_color=l.ink, tooltip="Upravit postavu",
                              on_click=lambda e: edit_character(app))]
     body = [banner(app, header), *[ft.Container(x, padding=ft.Padding.symmetric(horizontal=16)) for x in controls]]
     return Screen(r.NAME, [column(body, padding=0)], actions=actions)
+
+
+# sekce, které jsou na kartě postavy na začátku sbalené (dlouhé seznamy)
+FOLDED_BY_DEFAULT = {"Schopnosti povolání", "Kouzla", "Prosby", "Mimosmyslové schopnosti"}
+
+
+def section_key(title: str) -> str:
+    """„Kouzla 8/14“ → „Kouzla“ (počty se mění, stav sbalení má zůstat)."""
+    import re
+    return re.sub(r"[\s\d/()+.,·-]+$", "", str(title)).strip()
+
+
+def fold_sections(app, controls: list[ft.Control]) -> list[ft.Control]:
+    """Rozbalovací sekce: klepnutím na nadpis se obsah pod ním schová nebo ukáže. Stav se pamatuje."""
+    l = app.look
+    folds = app.settings.setdefault("folds", {})
+    out: list[ft.Control] = []
+    hidden = False
+    for ctl in controls:
+        data = getattr(ctl, "data", None)
+        if isinstance(data, str) and data.startswith("section:"):
+            key = section_key(data[8:])
+            is_open = folds.get(key, key not in FOLDED_BY_DEFAULT)
+            hidden = not is_open
+
+            def toggle(e, key=key, is_open=is_open):
+                app.settings.setdefault("folds", {})[key] = not is_open
+                app.save(settings=True)
+                app.refresh()
+            arrow = ft.Icon(ft.Icons.EXPAND_MORE if is_open else ft.Icons.CHEVRON_RIGHT, size=22, color=l.orn)
+            row = ctl.content
+            parts = list(row.controls)
+            ti = next((i for i, x in enumerate(parts) if isinstance(x, ft.Text)), 0)
+            head = ft.Container(ft.Row([arrow, *parts[:ti + 1]], spacing=6, tight=True,
+                                       vertical_alignment=ft.CrossAxisAlignment.CENTER),
+                                on_click=toggle, data=f"fold:{key}", tooltip="Sbalit" if is_open else "Rozbalit")
+            row.controls = [head, *parts[ti + 1:]]
+            out.append(ctl)
+            continue
+        if not hidden:
+            out.append(ctl)
+    return out
 
 
 def level_avatar(app, c: dict) -> ft.Control:

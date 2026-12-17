@@ -1573,3 +1573,24 @@ def test_dh_seslani_okno_vysledku(make_app, monkeypatch):
     btn = next(x for x in walk(res) if getattr(x, "data", None) == "roll-effect")
     btn.on_click(Ev(btn))
     assert c["history"][0]["label"].startswith("Léčení") and int(c["history"][0]["value"]) == 12
+
+
+def test_sbalovaci_sekce(make_app):
+    from app.ui.character import FOLDED_BY_DEFAULT, section_key
+    assert section_key("Kouzla 8/14") == "Kouzla" and section_key("Schopnosti povolání") == "Schopnosti povolání"
+    app, page = make_app()
+    app.settings["folds"] = {}
+    c = model.create_character("drd", "Elwin", "Elf", "Kouzelník", [9, 14, 10, 17, 13])
+    app.add_character(c)
+    app.open_character(c["id"])
+    app.go("postava")
+    assert "Kouzlení" not in texts_of(page) and "Schopnosti povolání" in FOLDED_BY_DEFAULT
+    head = next(x for x in walk(page.views) if getattr(x, "data", None) == "fold:Schopnosti povolání")
+    head.on_click(Ev(head))
+    drain(page)
+    assert app.settings["folds"]["Schopnosti povolání"] is True and "Kouzlení" in texts_of(page)
+    head = next(x for x in walk(page.views) if getattr(x, "data", None) == "fold:Boj")
+    head.on_click(Ev(head))
+    drain(page)
+    assert app.settings["folds"]["Boj"] is False
+    assert not any(str(getattr(x, "data", "")).startswith("weapon:") for x in walk(page.views))

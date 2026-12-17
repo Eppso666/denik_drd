@@ -124,6 +124,9 @@ def make_app():
         app = core.App(page, set())
         app.store = MemoryStore()
         app.picker = FakePicker()
+        # v testech jsou všechny sekce karty postavy rozbalené (sbalování ověřuje test_sbalovaci_sekce)
+        from app.ui.character import FOLDED_BY_DEFAULT
+        app.settings["folds"] = {key: True for key in FOLDED_BY_DEFAULT}
 
         async def no_pick(**kw):  # bez grafického klienta není výběr souborů
             return None

@@ -85,7 +85,7 @@ class Kit:
         if trailing is not None:
             parts.append(trailing)
         return ft.Container(ft.Row(parts, spacing=8, vertical_alignment=ft.CrossAxisAlignment.CENTER),
-                            margin=ft.Margin.only(top=6))
+                            margin=ft.Margin.only(top=6), data=f"section:{value}")
 
     # --- kontejnery ----------------------------------------------------------
     def card(self, content: ft.Control, padding: int = 14, accent: bool = False, on_click=None, bg=None) -> ft.Control:
