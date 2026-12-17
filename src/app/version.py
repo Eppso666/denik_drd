@@ -1,9 +1,19 @@
 """Číslo verze a novinky, které se po aktualizaci ukážou na úvodní obrazovce."""
 from __future__ import annotations
 
-VERSION = "0.24.0"
+VERSION = "0.25.0"
 
 CHANGES: dict[str, list[str]] = {
+    "0.25.0": [
+        "Dračí hlídka: schopnosti povolání všech šesti povolání, bojové triky válečníka s adrenalinem, specializace "
+        "od 6. úrovně a víra klerika (Postava → Schopnosti povolání).",
+        "Dračí hlídka: kniha kouzel a proseb se sesíláním, alchymistická laboratoř (recepty, výroba, vidění a "
+        "destilace many), společníci hraničáře a kouzelníka.",
+        "Dračí hlídka: situace v boji, kritický útok, krvácení a první pomoc; Kostky → Průzkum (pád, tonutí, únava, "
+        "cestování, průzkum podzemí); Stůl PJ → Dračí hlídka (pasti, vichry many).",
+        "Dračí hlídka: nová postava má pevné dovednosti (3), další si hráč vybírá za dovednostní body. "
+        "DrD: pochodně se kupují po kusech.",
+    ],
     "0.24.0": [
         "Nástroje PJ: Čas a směny – herní hodiny (kolo, směna, hodina, den) a běžící kouzla a lektvary, "
         "které aplikace sama ukončí.",
