@@ -91,10 +91,28 @@ def postava(app):
                              spacing=6))
     if show_mana:
         gauges.append(k.gauge(c.get("mana_name") or "Mana", c["mana"], c["mana_max"], l.mana))
-    btn_row = [k.button("Zranit", lambda e: change_hp(-1), primary=False, expand=1, height=44),
-               k.button("Léčit", lambda e: change_hp(+1), primary=False, expand=1, height=44),
-               k.button("Odpočinek", rest, primary=False, expand=1, height=44)]
-    gauges.append(ft.Row(btn_row, spacing=8))
+    mana_word = c.get("mana_name") or "Mana"
+
+    def ibtn(icons: list, tip: str, handler, data: str) -> ft.Control:
+        """Tlačítko jen s ikonou (popis po najetí myší / podržení)."""
+        return ft.Container(
+            ft.Row([ft.Icon(ic, size=sz, color=col) for ic, sz, col in icons], spacing=0, tight=True,
+                   alignment=ft.MainAxisAlignment.CENTER),
+            height=42, expand=1, alignment=ft.Alignment.CENTER, on_click=handler, ink=True, tooltip=tip, data=data,
+            border=ft.Border.all(1, l.frame), border_radius=ft.BorderRadius.all(max(4, l.radius - 2)), bgcolor=l.card2)
+    btn_row = [ibtn([(ft.Icons.REMOVE, 14, l.ink), (ft.Icons.FAVORITE, 20, l.hp)], "Zranit (ubrat životy)",
+                    lambda e: change_hp(-1), "btn:zranit"),
+               ibtn([(ft.Icons.ADD, 14, l.ink), (ft.Icons.FAVORITE, 20, l.hp)], "Léčit (přidat životy)",
+                    lambda e: change_hp(+1), "btn:lecit"),
+               ibtn([(ft.Icons.BEDTIME_OUTLINED, 22, l.ink)],
+                    "Odpočinek" + (" – doplní manu" if is_dh else " – +2 životy, po vyspání magenergie"),
+                    rest, "btn:odpocinek")]
+    if show_mana:
+        btn_row += [ibtn([(ft.Icons.REMOVE, 14, l.ink), (ft.Icons.AUTO_AWESOME, 20, l.mana)], f"− {mana_word} (utratit)",
+                         lambda e: change_mana(-1), "btn:mana-"),
+                    ibtn([(ft.Icons.ADD, 14, l.ink), (ft.Icons.AUTO_AWESOME, 20, l.mana)], f"+ {mana_word} (doplnit)",
+                         lambda e: change_mana(+1), "btn:mana+")]
+    gauges.append(ft.Row(btn_row, spacing=6))
     if is_dh:
         from . import dh_ui
         gauges += dh_ui.bleed_controls(app, c)
@@ -123,11 +141,6 @@ def postava(app):
         gauges.append(k.stepper(fat, adj_fat(-1), adj_fat(+1), label=f"Body únavy · {fname}",
                                 sub=f"hranice únavy {dh.fatigue_limit(c['attrs'])}" + (f" · postih {fpen}" if fpen else ""),
                                 value_color=l.bad if fpen else None))
-    if show_mana:
-        gauges.append(ft.Row([k.button(f"− {c.get('mana_name') or 'Mana'}", lambda e: change_mana(-1), primary=False,
-                                       expand=1, height=40),
-                              k.button(f"+ {c.get('mana_name') or 'Mana'}", lambda e: change_mana(+1), primary=False,
-                                       expand=1, height=40)], spacing=8))
 
     attrs = ft.Row([
         k.stat(a, c["attrs"][i], fmt(r.bonus(c["attrs"][i])),
