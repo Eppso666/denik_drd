@@ -32,7 +32,10 @@ def _result_card(app) -> ft.Control:
             shapes.die(app, "20", None, 96),
             ft.Column([k.muted("VYBER A HOĎ", size=12, weight=ft.FontWeight.BOLD),
                        k.text("–", size=34, weight=ft.FontWeight.BOLD, head=True),
-                       k.muted("Zvol, na co házíš", size=12)], spacing=2, expand=True),
+                       (k.text(f"Házíš na: {app.ui['dice_skill']}", size=14, weight=ft.FontWeight.BOLD, color=l.hi)
+                        if app.char.get("system") == "dh" and app.ui.get("dice_skill")
+                        and app.ui.get("dice_tab", "Dovednost") == "Dovednost"
+                        else k.muted("Zvol, na co házíš", size=12))], spacing=2, expand=True),
         ], spacing=16, vertical_alignment=ft.CrossAxisAlignment.CENTER), padding=14)
     if last.get("head"):
         big = k.text(last["head"], size=22, weight=ft.FontWeight.BOLD, head=True, color=last["color"])
@@ -291,11 +294,18 @@ def kostky(app):
         rows = []
         for s in sorted(c["skills"], key=lambda s: (-s["level"], s["name"])):
             b = dh.bonus(c["attrs"][dh.ATTRS.index(s["attr"])])
+            on = s["name"] == sel
             rows.append(k.card(ft.Row([
-                ft.Column([k.text(s["name"], size=15, weight=ft.FontWeight.W_600),
-                           k.muted(f"{s['attr']} {fmt(b)} · stupeň {s['level']}")], spacing=2, expand=True),
-                k.text(fmt(b + s["level"]), size=18, weight=ft.FontWeight.BOLD, head=True),
-            ]), accent=s["name"] == sel, padding=10,
+                ft.Icon(ft.Icons.CHECK_CIRCLE if on else ft.Icons.RADIO_BUTTON_UNCHECKED, size=22,
+                        color=l.hi if on else l.muted),
+                ft.Column([k.text(s["name"], size=16 if on else 15, weight=ft.FontWeight.BOLD if on else ft.FontWeight.W_600,
+                                  color=l.hi if on else None),
+                           k.muted(f"{s['attr']} {fmt(b)} · stupeň {s['level']}" + (" · HÁZÍŠ NA TOHLE" if on else ""),
+                                   color=l.hi if on else None)], spacing=2, expand=True),
+                k.text(fmt(b + s["level"]), size=20 if on else 18, weight=ft.FontWeight.BOLD, head=True,
+                       color=l.hi if on else None),
+            ], spacing=10, vertical_alignment=ft.CrossAxisAlignment.CENTER), accent=on, padding=10,
+                bg=ft.Colors.with_opacity(0.22, l.hi) if on else None,
                 on_click=lambda e, n=s["name"]: app.go("kostky", dice_skill=n)))
         body += [k.muted("NA CO HÁZÍŠ", size=12, weight=ft.FontWeight.BOLD), *rows,
                  k.muted("…nebo jen na vlastnost bez dovednosti:", size=13),
