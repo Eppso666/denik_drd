@@ -144,10 +144,7 @@ def companion_cards(app, c: dict) -> list[ft.Control]:
     for comp in c.get("companions", []):
         stats = drd_obory.companion_stats(comp, c["cls"], c["level"], c.get("branch"))
         dfn = drd_obory.companion_def(comp["kind"], comp["name"])
-        tiles = []
-        for key, short in TILE_KEYS:
-            if key in stats:
-                tiles.append(ft.Container(k.stat(short, _numeric(stats[key])), width=64))
+        vals = [(short, _numeric(stats[key])) for key, short in TILE_KEYS if key in stats]
         extra = [f"{key}: {stats[key]}" for key in ("Velikost", "Pohyblivost", "Vytrvalost", "Zranitelnost", "Váha",
                                                      "Zkušenost") if key in stats]
         title = comp["name"] + (f" „{comp['nick']}“" if comp.get("nick") else "")
@@ -156,17 +153,18 @@ def companion_cards(app, c: dict) -> list[ft.Control]:
             badge = "ZESÍLIL"
         elif comp["kind"] == "přítel" and c.get("branch") == "Čaroděj" and c["level"] >= 6:
             badge = "ČARODĚJ"
+        info = [dfn["special"] if dfn else "", *extra, comp.get("note", "")]
         head = ft.Row([
-            ft.Column([k.text(title, size=16, weight=ft.FontWeight.BOLD, head=True),
-                       k.muted(dfn["special"] if dfn else "", size=12)], spacing=2, expand=True),
+            k.text(title, size=16, weight=ft.FontWeight.BOLD, head=True),
+            info_button(app, title, info),
+            ft.Container(expand=True),
             *([k.badge(badge)] if badge else []),
             ft.IconButton(ft.Icons.EDIT_OUTLINED, icon_color=l.muted, tooltip="Upravit",
                           on_click=lambda e, comp=comp: edit_companion(app, c, comp)),
-        ], vertical_alignment=ft.CrossAxisAlignment.START)
-        body = [head, ft.Row(tiles, spacing=6, wrap=True, run_spacing=6), k.muted(" · ".join(extra), size=12)]
-        if comp.get("note"):
-            body.append(k.muted(comp["note"], size=12, italic=True))
-        out.append(k.card(ft.Column(body, spacing=8)))
+        ], vertical_alignment=ft.CrossAxisAlignment.CENTER)
+        per = len(vals) if len(vals) <= 6 else (len(vals) + 1) // 2
+        rows = [ft.Row([_mini(app, a, b) for a, b in vals[i:i + per]], spacing=4) for i in range(0, len(vals), per)]
+        out.append(k.card(ft.Column([head, *rows], spacing=6)))
     return out
 
 
