@@ -302,9 +302,9 @@ def magic_section(app, c: dict) -> list[ft.Control]:
     sp = known_spells(c)
     word = "Prosby" if c["cls"] == "Klerik" else "Kouzla"
     rows = [k.row_item(s["name"], str(s["mana"]) if len(str(s["mana"])) <= 7 else "",
-                       sub=f"{s['school']} · obtížnost {s['diff']} · {s['note']}",
-                       on_click=lambda e, s=s: spell_dialog(app, c, s, True)) for s in sp[:6]]
-    extra = [k.muted(f"…a dalších {len(sp) - 6}.", size=12)] if len(sp) > 6 else []
+                       sub=f"{s['school']} · obtížnost {s['diff']}",
+                       on_click=lambda e, s=s: spell_dialog(app, c, s, True)) for s in sp]
+    extra = [k.muted("Klepnutím na kouzlo zobrazíš popis a můžeš ho seslat.", size=12)] if sp else []
     return [k.section(word, k.link("Kniha", lambda e: app.go("dh_kouzla")), icon=ft.Icons.AUTO_FIX_HIGH),
             k.list_card(rows) if rows else k.empty("Zatím žádná – otevři Knihu."), *extra]
 
