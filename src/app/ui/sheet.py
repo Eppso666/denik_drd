@@ -125,7 +125,7 @@ def sheet_html(c: dict) -> str:
     else:
         p.append("<h2>Schopnosti</h2>")
         rows = [[a["name"], f"{a['pct']} %" if a.get("pct") is not None else a.get("sub", "")]
-                for a in drd.class_abilities(c["cls"], c["level"], c["attrs"], c.get("branch")) if not a["locked"]]
+                for a in drd.class_abilities(c["cls"], c["level"], c["attrs"], c.get("branch"), c.get("race")) if not a["locked"]]
         rows += [[a["name"], f"{a.get('pct', '')} %"] for a in c.get("abilities", [])]
         p.append(_table(["Schopnost", "Hodnota"], rows))
 

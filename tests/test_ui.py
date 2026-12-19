@@ -1005,7 +1005,7 @@ def test_faze4_postava_postreh_dvere(make_app):
     app.go("kostky", per_mode="Hledání", per_what="Mechanismy", per_notice=-10, per_known=True)
     _click_text(page, f"Hledat · k% · {mech - 10 + 50} %")
     app.go("kostky", per_mode="Naslouchání", per_sound=75, per_again=True)
-    _click_text(page, "Naslouchat · k% · 85 %")
+    _click_text(page, f"Naslouchat · k% · {min(99, 85 + c['attrs'][3])} %")
     assert app.ui["dice_last"]["label"] == "Naslouchání"
     # dveře s mečem: bonus síla + zbraň
     c["items"].append(model.item("Široký meč", "Zbraň", equipped=True, attack=5, damage=0, defense=0))

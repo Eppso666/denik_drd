@@ -43,7 +43,7 @@ COMBOS = [
     ("Tesák a dýka", 4, 0, 2, "1", ("Tesák", "Dýka"), "střední"),
     ("Krátký meč a dýka", 5, 0, 3, "1", ("Krátký meč", "Dýka"), "střední"),
     ("Dvě šavle", 8, -2, 3, "1", ("Šavle", "Šavle"), "těžká"),
-    ("Široký meč a dýka", 5, 1, 2, "1", ("Široký meč", "Dýka"), "těžká"),
+    ("Široký meč a dýka", 5, -1, 2, "1", ("Široký meč", "Dýka"), "těžká"),
     ("Široký meč a tesák", 6, -2, 2, "1", ("Široký meč", "Tesák"), "těžká"),
 ]
 

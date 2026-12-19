@@ -113,7 +113,11 @@ def postava(app):
                               k.text(st[0], size=13, weight=ft.FontWeight.W_600, color=getattr(l, st[1]))],
                              spacing=6))
     if show_mana:
-        if model.mana_uncapped(c):
+        if model.mana_uncapped(c) and not is_dh:
+            gauges.append(k.gauge(c.get("mana_name") or "Magenergie", c["mana"], None, l.mana,
+                                  extra="bez maxima · co nespotřebuješ, zůstává; při postupu přidá učitel "
+                                        "podle tabulky, od 10. úrovně destiluješ sám"))
+        elif model.mana_uncapped(c):
             gauges.append(k.gauge(c.get("mana_name") or "Adrenalin", c["mana"], None, l.mana,
                                   extra="bez maxima · +1 za každé kolo boje, po boji 1 za kolo vyprchá · "
                                         "léčba: 1 adrenalin = 2 životy"))
@@ -598,6 +602,10 @@ def postup(app):
         k.stepper(w["mana_max"], adj("mana_max", -1), adj("mana_max", +1),
                   label=f"Maximum: {c.get('mana_name') or 'mana'}", sub=diff(w["mana_max"], c["mana_max"])),
     ]
+    gift = model.alch_gift(c, w["level"], w.get("branch") or c.get("branch"))
+    if gift:
+        rows.append(k.muted(f"Od učitele dostaneš {gift} magů – přičtou se k těm, které ti zbyly "
+                            f"({c.get('mana', 0)} → {int(c.get('mana', 0)) + gift}). PPZ s. 44", size=13))
     need = model.xp_next({**c, "level": w["level"] - 1})
     if need:
         cost = drd.training_cost(c["cls"], w["level"]) if not is_dh else None
@@ -788,6 +796,11 @@ def postup(app):
         c["hp_max"] = w["hp_max"]
         c["hp"] = max(-99, min(c["hp_max"], c["hp"] + max(0, gain)))
         c["mana_max"] = w["mana_max"]
+        gift = 0 if is_dh else model.alch_gift(c, w["level"], c.get("branch"))
+        if gift:
+            c["mana"] = int(c.get("mana", 0)) + gift
+            c["mana_max"] = max(c["mana_max"], c["mana"])
+            model.add_history(c, "Magenergie od učitele", f"+{gift}")
         if not model.mana_uncapped(c):
             c["mana"] = min(c["mana"], c["mana_max"])
         c["attrs"] = list(w["attrs"])
@@ -987,13 +1000,15 @@ def plus_circle(app, on_click, tooltip: str) -> ft.Control:
 
 
 def class_abilities_card(app, cls: str, level: int, attrs: list[int], roll: bool = False,
-                         branch: str | None = None, custom: dict | None = None, new_at: int | None = None) -> ft.Control:
+                         branch: str | None = None, custom: dict | None = None, new_at: int | None = None,
+                         race: str | None = None) -> ft.Control:
     """Schopnosti povolání DrD, které postava na dané úrovni má (vyšší se neukazují).
     custom = postava: na konec přidá její vlastní dovednosti. new_at: označí schopnosti nové na této úrovni."""
     k = app.kit
     l = app.look
     rows: list[ft.Control] = []
-    for a in drd.class_abilities(cls, level, attrs, branch):
+    race = race or (custom or {}).get("race")
+    for a in drd.class_abilities(cls, level, attrs, branch, race):
         if a["locked"]:
             continue
         locked = False
@@ -1039,7 +1054,7 @@ def class_abilities_card(app, cls: str, level: int, attrs: list[int], roll: bool
 def rollable_abilities(c: dict) -> list[dict]:
     """Všechny schopnosti DrD, na které se hází k%: povolání (podle úrovně) + vlastní."""
     out = [{"name": a["name"], "chance": a["pct"], "kind": "Schopnost povolání"}
-           for a in drd.class_abilities(c["cls"], c["level"], c["attrs"], c.get("branch"))
+           for a in drd.class_abilities(c["cls"], c["level"], c["attrs"], c.get("branch"), c.get("race"))
            if a["pct"] is not None and not a["locked"]]
     names = {a["name"] for a in out}
     out += [{"name": a["name"], "chance": ability_chance(c, a), "kind": a.get("kind") or "Vlastní"}

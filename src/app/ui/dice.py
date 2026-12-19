@@ -189,11 +189,27 @@ def _weapon_tab(app, exploding: bool) -> list[ft.Control]:
     else:
         s_uc = s_oc = s_dmg = 0
         s_names, s_trick = [], None
+        # DrD: oprava za velikost cíle a u střelby za dostřel (PPZ s. 72, 75–76)
+        my_size = drd.RACE_SIZE.get(c.get("race"), "B")
+        tgt = app.ui.get("drd_target") or my_size
+        if w.get("ranged"):
+            rng = app.ui.get("drd_range", "Střední")
+            r_mod = drd.RANGE_MODS.get(rng, 0)
+            z_mod = drd.ranged_size_mod(tgt)
+            if r_mod:
+                s_names.append(f"dostřel {rng.lower()} {fmt(r_mod)}")
+            if z_mod:
+                s_names.append(f"cíl {tgt} {fmt(z_mod)}")
+            s_uc = r_mod + z_mod
+        else:
+            s_uc = drd.size_mod(my_size, tgt)
+            if s_uc:
+                s_names.append(f"velikost {my_size}→{tgt} {fmt(s_uc)}")
 
     def attack(e):
         rolls = open_d6() if exploding else [d(6)]
         total = uc + sum(rolls) + pen + s_uc
-        extra = ""
+        extra = f" {fmt(s_uc)} ({', '.join(s_names)})" if s_names and not is_dh else ""
         if is_dh:
             extra = (f" {fmt(s_uc)} ({', '.join(s_names)})" if s_names else "") + \
                     (f" · zranění +{s_dmg}" if s_dmg else "") + dh_ui.pay_trick(app, c, s_trick) + \
@@ -204,7 +220,9 @@ def _weapon_tab(app, exploding: bool) -> list[ft.Control]:
     spent = bool(app.ui.get("def_spent")) and not is_dh
     parts = defense_parts(c, w, spent)
     off = set(c.get("def_off") or [])  # vyřazené z obrany – uloží se k postavě
-    total = defense_total(c, parts, off)
+    vs_ranged = bool(app.ui.get("def_vs_ranged")) and not is_dh
+    calc_off = off | ({p["id"] for p in parts if p["kind"] == "weapon"} if vs_ranged else set())
+    total = defense_total(c, parts, calc_off)
 
     def toggle(pid):
         def h(e):
@@ -223,12 +241,12 @@ def _weapon_tab(app, exploding: bool) -> list[ft.Control]:
             extra = (f" {fmt(s_oc)} ({', '.join(s_names)})" if s_names and s_oc else "") + dh_ui.pay_trick(app, c, s_trick)
             if exploding and sum(1 for x in rolls if x == 6) >= 2:
                 extra += " · KRITICKÁ OBRANA – útočník může utrpět vážné zranění (PJ)"
-        _push(app, "Obrana", val, f"OČ {total} + {'k6+' if exploding else 'k6'} ({roll_expr(rolls)})" +
+        _push(app, "Obrana proti střelbě" if vs_ranged else "Obrana", val, f"OČ {total} + {'k6+' if exploding else 'k6'} ({roll_expr(rolls)})" +
               (f" {fmt(pen)} ({', '.join(why)})" if pen else "") + extra, l.hi, die=die)
 
     checks = []
     for p in parts:
-        on = p["id"] not in off
+        on = p["id"] not in calc_off
         checks.append(ft.Container(ft.Row([
             ft.Container(ft.Icon(ft.Icons.CHECK, size=14, color="#ffffff") if on else None, width=22, height=22,
                          alignment=ft.Alignment.CENTER, border_radius=ft.BorderRadius.all(4),
@@ -240,7 +258,7 @@ def _weapon_tab(app, exploding: bool) -> list[ft.Control]:
             padding=ft.Padding.symmetric(horizontal=12, vertical=9), on_click=toggle(p["id"]), ink=True,
             border=ft.Border.only(bottom=ft.BorderSide(1, l.border)), data="def:" + p["id"]))
     base = (f"OBR {fmt(drd.bonus(c['attrs'][1]))}" if not is_dh else "ZO")
-    sel_txt = " · ".join(f"{p['name'].split(' – ')[0]} {fmt(p['value'])}" for p in parts if p["id"] not in off)
+    sel_txt = " · ".join(f"{p['name'].split(' – ')[0]} {fmt(p['value'])}" for p in parts if p["id"] not in calc_off)
     defend_btn = ft.Container(ft.Row([
         ft.Icon(ft.Icons.SHIELD_OUTLINED, size=26, color=l.on_accent),
         ft.Column([k.text("Hodit obranu", size=16, weight=ft.FontWeight.BOLD, head=True, color=l.on_accent),
@@ -252,12 +270,29 @@ def _weapon_tab(app, exploding: bool) -> list[ft.Control]:
         gradient=k.grad(l.accent2, l.accent), border=ft.Border.all(1, l.orn), shadow=k.glow(14), on_click=defend,
         ink=True, data="defend")
 
-    out = [k.section("Útok", icon=ft.Icons.SPORTS_KABADDI), *rows,
+    mods: list[ft.Control] = []
+    if not is_dh:
+        sizes = drd.SIZES
+        mods.append(k.muted(f"VELIKOST CÍLE (ty {my_size})" + ("" if w.get("ranged") else
+                            " · Tabulka rozdílu velikostí"), size=12, weight=ft.FontWeight.BOLD))
+        mods.append(k.pills(sizes, tgt, lambda v: app.go("kostky", drd_target=v), equal=True))
+        if w.get("ranged"):
+            mods.append(k.muted("DOSTŘEL (malý +1, střední 0, velký −1)", size=12, weight=ft.FontWeight.BOLD))
+            mods.append(k.pills(list(drd.RANGE_MODS), app.ui.get("drd_range", "Střední"),
+                                lambda v: app.go("kostky", drd_range=v), equal=True))
+            if tgt == "A0":
+                mods.append(k.muted("Na velikost A0 určí postih PJ (−1 až −2).", size=12))
+        if s_names:
+            mods.append(k.muted("Oprava útoku: " + ", ".join(s_names), size=12, color=l.hi))
+    out = [k.section("Útok", icon=ft.Icons.SPORTS_KABADDI), *rows, *mods,
            k.button(f"Hodit útok · {w['name']}", attack, icon=ft.Icons.CASINO_OUTLINED, height=50),
            k.section("Obrana", icon=ft.Icons.SHIELD_OUTLINED), defend_btn,
            *([ft.Switch(label="Už jsem se v kole bránil / nebráním se (−3 místo OZ)", value=spent,
                         active_color=l.hi, data="def-spent",
-                        on_change=lambda e: app.go("kostky", def_spent=e.control.value))] if not is_dh else []),
+                        on_change=lambda e: app.go("kostky", def_spent=e.control.value)),
+              ft.Switch(label="Bráním se střelbě / vrhu (zbraň se nepočítá, ani −3)", value=vs_ranged,
+                        active_color=l.hi, data="def-vs-ranged",
+                        on_change=lambda e: app.go("kostky", def_vs_ranged=e.control.value))] if not is_dh else []),
            k.framed(ft.Column([k.muted("CO SE POČÍTÁ DO OBRANY", size=12, weight=ft.FontWeight.BOLD),
                                ft.Column(checks, spacing=0)], spacing=6),
                     padding=ft.Padding.symmetric(horizontal=2, vertical=10)),
@@ -571,14 +606,16 @@ def _perception_tab(app) -> list[ft.Control]:
     elif mode == "Naslouchání":
         nap = app.ui.get("per_sound", 30)
         again = bool(app.ui.get("per_again", False))
-        chance = max(1, min(99, nap + (drd_pj.SOUND_AGAIN if again else 0)))
+        intel = int(c["attrs"][3])  # postřeh na objekty bez rasového +5 (PPZ s. 86)
+        chance = max(1, min(99, nap + intel + (drd_pj.SOUND_AGAIN if again else 0)))
         out += [k.stepper(f"{nap} %", lambda e: app.go("kostky", per_sound=max(0, nap - 5)),
                           lambda e: app.go("kostky", per_sound=nap + 5), label="Nápadnost zvuku",
                           sub="určí PJ; postavy se zklidní a směnu naslouchají"),
                 k.switch_row("Zvuk už jsem jednou slyšel (+10 %)", again,
                              lambda e: app.go("kostky", per_again=bool(e.control.value))),
-                k.muted("Na křižovatce chodeb hoď ještě jednou – úspěch určí i směr.", size=12),
-                k.button(f"Naslouchat · k% · {chance} %", roll_chance("Naslouchání", chance, f"nápadnost {nap} %"),
+                k.muted("Šance = nápadnost zvuku + INT (kroll, barbar ani trpaslík si tu nepřičítají +5). "
+                        "Na křižovatce chodeb hoď ještě jednou – úspěch určí i směr.", size=12),
+                k.button(f"Naslouchat · k% · {chance} %", roll_chance("Naslouchání", chance, f"nápadnost {nap} % + INT {intel}"),
                          icon=ft.Icons.HEARING, height=54)]
     else:
         code = app.ui.get("per_door", "I")

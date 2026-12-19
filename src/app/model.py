@@ -107,8 +107,17 @@ def create_character(system: str, name: str, race: str, cls: str, attrs: list[in
 
 
 def mana_uncapped(c: dict) -> bool:
-    """Adrenalin válečníka DH nemá maximum – roste o 1 za každé kolo boje (DH s. 38)."""
-    return c.get("system") == "dh" and c.get("cls") == "Válečník"
+    """Adrenalin válečníka DH nemá maximum – roste o 1 za každé kolo boje (DH s. 38).
+    Magenergie alchymisty DrD také ne – co nespotřebuje, mu zůstává a při postupu přibude (PPZ s. 44)."""
+    return c.get("cls") == "Válečník" if c.get("system") == "dh" else c.get("cls") == "Alchymista"
+
+
+def alch_gift(c: dict, level: int, branch: str | None = None) -> int:
+    """DrD alchymista: magenergie, kterou dostane od učitele při postupu na danou úroveň (tabulky PPZ s. 44,
+    PPP s. 25 do 9. úrovně; od 10. úrovně si ji destiluje sám)."""
+    if c.get("system") == "dh" or c.get("cls") != "Alchymista" or int(level) > 9:
+        return 0
+    return int(drd.class_mana("Alchymista", int(level), c["attrs"], branch) or 0)
 
 
 def uses_mana(c: dict) -> bool:

@@ -234,6 +234,10 @@ def size_mod(attacker: str, defender: str) -> int:
     return SIZE_DIFF[defender][SIZES.index(attacker)]
 
 
+# Střelba a vrh: oprava podle vzdálenosti cíle (PPZ s. 75)
+RANGE_MODS = {"Malý": 1, "Střední": 0, "Velký": -1}
+
+
 def ranged_size_mod(defender: str) -> int:
     """Střelba: na cíl velikosti D nebo E +1 (u A0 postih určí PJ)."""
     return 1 if defender in ("D", "E") else 0
@@ -399,7 +403,8 @@ RANGER_TRACKING = [("Stopování – volná příroda", "sníh, louka, vysoký l
                    ("Stopování – uzavřené prostory", "místnost, chodba", 60)]
 
 
-def class_abilities(cls: str, level: int, attrs: list[int], branch: str | None = None) -> list[dict]:
+def class_abilities(cls: str, level: int, attrs: list[int], branch: str | None = None,
+                    race: str | None = None) -> list[dict]:
     """Schopnosti povolání pro danou úroveň (od 6. úrovně i schopnosti zvoleného oboru z PPP).
 
     Každá položka: name, sub, pct (int nebo None), text (když pct je None), from_level, locked.
@@ -408,6 +413,9 @@ def class_abilities(cls: str, level: int, attrs: list[int], branch: str | None =
 
     lvl = max(1, min(MAX_TABLE_LEVEL, int(level)))
     out: list[dict] = []
+    # Objevení mechanismu / objektu: k číslu z tabulky a bonusu OBR se přičítá i postřeh (PPZ s. 64)
+    p_obj, p_mech = perception(race or "", attrs)
+    per = {"Objevení mechanismu": ("postřeh na mechanismy", p_mech), "Objevení objektu": ("postřeh na objekty", p_obj)}
     adv_table = None
     if int(level) >= drd_obory.ADV_LEVEL and branch in ("Lupič", "Sicco"):
         adv_table = drd_obory.LUPIC_TABLE if branch == "Lupič" else drd_obory.SICCO_TABLE
@@ -417,15 +425,18 @@ def class_abilities(cls: str, level: int, attrs: list[int], branch: str | None =
             base = vals[alvl - 6]
             add = sum(mult * bonus(attrs[ATTRS.index(a)]) for a, mult in deps)
             parts = " + ".join(f"{mult}× {a} {fmt(bonus(attrs[ATTRS.index(a)]))}" for a, mult in deps)
-            out.append({"name": name, "sub": f"{branch} {alvl}. úr.: {base} %" + (f" + {parts}" if parts else ""),
-                        "pct": max(1, min(99, base + add)), "text": None, "from_level": 1})
+            pn, pv = per.get(name, ("", 0))
+            out.append({"name": name, "sub": f"{branch} {alvl}. úr.: {base} %" + (f" + {parts}" if parts else "") +
+                        (f" + {pn} {pv}" if pn else ""),
+                        "pct": max(1, min(99, base + add + pv)), "text": None, "from_level": 1})
     elif cls == "Zloděj":
         for name, vals, deps in THIEF_TABLE:
             base = vals[lvl - 1]
             add = sum(mult * bonus(attrs[ATTRS.index(a)]) for a, mult in deps)
             parts = " + ".join(f"{mult}× {a} {fmt(bonus(attrs[ATTRS.index(a)]))}" for a, mult in deps)
-            out.append({"name": name, "sub": f"tabulka {base} % + {parts}", "pct": max(1, min(99, base + add)),
-                        "text": None, "from_level": 1})
+            pn, pv = per.get(name, ("", 0))
+            out.append({"name": name, "sub": f"tabulka {base} % + {parts}" + (f" + {pn} {pv}" if pn else ""),
+                        "pct": max(1, min(99, base + add + pv)), "text": None, "from_level": 1})
     elif cls == "Hraničář":
         for name, terrain, base in RANGER_TRACKING:
             out.append({"name": name, "sub": f"{terrain}: {base} % + 2 % × úroveň",

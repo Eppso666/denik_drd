@@ -287,3 +287,18 @@ def test_gear_restrictions():
     w = model.weapons(c)[0]
     assert model.oc(c, w) == model.oc_sheet(c) - 1  # se štítem bez bonusu
     assert any("štít" in x for x in model.warnings(c))
+
+
+def test_drd_audit_fixes():
+    from app import model
+    from app.rules import drd_vybava
+    attrs = [10, 16, 10, 12, 15]  # OBR +2, INT 12
+    ab = {a["name"]: a for a in drd.class_abilities("Zloděj", 1, attrs, race="Hobit")}
+    assert ab["Objevení mechanismu"]["pct"] == 10 + 2 * 2 + (6 + 5)   # + postřeh na mechanismy (INT/2 + hobit 5)
+    assert ab["Objevení objektu"]["pct"] == 15 + 3 * 2 + 12            # + postřeh na objekty (INT)
+    w = next(x for x in drd_vybava.COMBOS if x[0] == "Široký meč a dýka")
+    assert w[2] == -1
+    assert drd.size_mod("A", "E") == -4 and drd.size_mod("E", "A") == -1 and drd.RANGE_MODS["Malý"] == 1
+    c = {"system": "drd", "cls": "Alchymista", "attrs": [10, 14, 10, 10, 10]}
+    assert model.mana_uncapped(c) and model.alch_gift(c, 2) == drd.class_mana("Alchymista", 2, c["attrs"])
+    assert model.alch_gift(c, 10, "Theurg") == 0

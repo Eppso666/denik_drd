@@ -1,9 +1,18 @@
 """Číslo verze a novinky, které se po aktualizaci ukážou na úvodní obrazovce."""
 from __future__ import annotations
 
-VERSION = "0.25.2"
+VERSION = "0.25.3"
 
 CHANGES: dict[str, list[str]] = {
+    "0.25.3": [
+        "Dračí doupě 1.6 – opravy podle pravidel: alchymista při postupu dostane magenergii od učitele a ta se "
+        "přičte k té, co mu zbyla (magenergie alchymisty nemá maximum).",
+        "Zloděj: k Objevení mechanismu a Objevení objektu se přičítá postřeh.",
+        "Naslouchání: šance = nápadnost zvuku + inteligence.",
+        "Široký meč a dýka má útočnost −1.",
+        "Souboj: oprava za velikost cíle (Tabulka rozdílu velikostí), u střelby za dostřel (malý +1, velký −1) "
+        "a přepínač „Bráním se střelbě / vrhu“, kdy se obrana zbraně nepočítá.",
+    ],
     "0.25.2": [
         "Dračí hlídka: bojové školy se v Kostkách → Souboj přičítají samy podle zbraně (vždy jen jedna, +1 ÚČ a OČ); "
         "škola se dvěma zbraněmi sčítá obě zbraně; triky školy nejvýš jeden za úroveň od jejího zvládnutí.",

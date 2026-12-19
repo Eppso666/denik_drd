@@ -480,7 +480,7 @@ def generator(app):
         from .character import class_abilities_card
         lvl = u.get("gen_lvl", 1)
         cls = u["gen_cls"]
-        n_abil = sum(1 for a in drd.class_abilities(cls, lvl, u["gen_attrs"]) if not a["locked"])
+        n_abil = sum(1 for a in drd.class_abilities(cls, lvl, u["gen_attrs"], race=u.get("gen_race")) if not a["locked"])
         mains = []
         for a in drd.CLASS_RANGES[cls]:
             i = drd.ATTRS.index(a)
@@ -506,7 +506,7 @@ def generator(app):
                         k.text(f"{cls} na {lvl}. úrovni", size=15, weight=ft.FontWeight.BOLD, head=True, expand=True),
                         k.muted(f"{n_abil} schopnost{'' if n_abil == 1 else ('i' if 1 < n_abil < 5 else 'í')}",
                                 size=12)], spacing=8),
-                class_abilities_card(app, cls, lvl, u["gen_attrs"], new_at=lvl),
+                class_abilities_card(app, cls, lvl, u["gen_attrs"], new_at=lvl, race=u.get("gen_race")),
                 *([k.muted(f"Schopnosti {lvl + 1}.–5. úrovně se ukážou po zvolení vyšší úrovně.", size=12)]
                   if lvl < 5 else []),
             ], spacing=8), padding=10, glow=True),
